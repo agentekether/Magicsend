@@ -1,0 +1,54 @@
+# Magicsend
+
+![Abanico de cartas sobre una mesa de paño verde](app/mesa.jpg)
+
+Manda texto, enlaces, fotos y archivos de tu iPhone a tu PC con Windows por la misma red WiFi. Sin cuentas y sin instalar nada en el iPhone.
+
+- **Texto y enlaces:** quedan copiados en el PC. Pega con Ctrl+V.
+- **Fotos, videos y archivos:** quedan en `Descargas\Desde iPhone`, sin comprimir, y también copiados.
+
+Funciona del iPhone al PC, no al revés.
+
+## Instalar en el PC
+
+1. Instala [Python](https://www.python.org/downloads/) 3.10 o más nuevo.
+2. Aquí en GitHub toca **Code** y luego **Download ZIP**. Descomprime la carpeta donde la vayas a dejar.
+3. Doble clic en `Abrir.vbs`. Se abre una página con un código QR.
+4. Si Windows pregunta si permites el acceso a la red, acepta. Si tu WiFi aparece como red pública, marca también esa opción.
+
+Opcional: para pegar fotos dentro de chats y editores, abre una terminal y corre `python -m pip install pillow`. Sin eso, las fotos se pegan como archivo.
+
+## Conectar el iPhone
+
+1. Conecta el iPhone a la misma red que el PC. También sirve el punto de acceso del iPhone.
+2. Apunta la cámara al código y toca el enlace.
+3. En Safari toca **Compartir** y luego **Agregar a inicio**.
+
+Para copiar en el iPhone y pegar en el PC sin abrir la página, sigue los pasos de **Crear el atajo**, dentro de esa misma página.
+
+## Que se abra solo con Windows
+
+1. Clic derecho en `Abrir.vbs` y crea un acceso directo.
+2. Clic derecho en el acceso directo, **Propiedades**. Al final de **Destino** agrega un espacio y `/silencio`.
+3. Presiona Windows + R, escribe `shell:startup` y mueve ahí el acceso directo.
+
+## Si algo falla
+
+- **No encuentra el PC:** revisa que esté prendido, sin suspender y en la misma red. Algunos WiFi de hoteles y oficinas no dejan que los aparatos se vean entre sí.
+- **El código no abre:** usa **Prueba con el otro código**, debajo del QR.
+- **Fotos convertidas o videos comprimidos:** al elegirlos en el iPhone, toca **Opciones** y elige el formato **Actual**.
+
+## Seguridad
+
+- Cada PC crea su propia clave la primera vez, en `app\clave.txt`. No compartas ese archivo ni tu código QR.
+- El envío va sin cifrar dentro de la red. Úsalo en tu casa o con tu punto de acceso, no en WiFi público.
+- Para cambiar la clave: cierra el programa, borra `app\clave.txt`, ábrelo y escanea el código nuevo.
+- Para cerrarlo: termina `python.exe` en el Administrador de tareas o reinicia el PC.
+
+## Créditos
+
+El código QR se genera con [segno](https://github.com/heuer/segno), incluido en `app/vendor` con su licencia BSD. La letra del título es [Caprasimo](https://fonts.google.com/specimen/Caprasimo), con licencia OFL. Las fotos de las cartas se generaron con IA.
+
+## Licencia
+
+MIT. Puedes usarlo, modificarlo y compartirlo gratis.

@@ -1,0 +1,491 @@
+"""Magicsend: recibe texto, fotos y archivos del iPhone por la red WiFi.
+
+- Texto y enlaces: quedan copiados en Windows, listos para Ctrl+V.
+- Fotos y archivos: se guardan en Descargas\\Desde iPhone y quedan copiados.
+Solo responde a quien tenga la clave (va dentro del QR).
+"""
+import ctypes
+import hmac
+import io
+import os
+import plistlib
+import re
+import secrets
+import socket
+import struct
+import sys
+import threading
+import time
+import traceback
+from ctypes import wintypes as w
+from email.utils import collapse_rfc2231_value
+from html import unescape
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+AQUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(AQUI / "vendor"))
+
+PUERTO = int(os.environ.get("PASA_PUERTO", "8765"))
+ESCUCHA = os.environ.get("PASA_ESCUCHA", "0.0.0.0")
+CARPETA = Path(os.environ.get("PASA_CARPETA", Path.home() / "Downloads" / "Desde iPhone"))
+ARCHIVO_CLAVE = AQUI / "clave.txt"
+MAX_TEXTO = 5 * 1024 * 1024
+MAX_ARCHIVO = 8 * 1024 ** 3
+
+EXTENSIONES = {
+    "image/jpeg": ".jpg", "image/png": ".png", "image/heic": ".heic", "image/heif": ".heic",
+    "image/gif": ".gif", "image/webp": ".webp", "video/quicktime": ".mov", "video/mp4": ".mp4",
+    "application/pdf": ".pdf", "audio/mpeg": ".mp3", "audio/x-m4a": ".m4a", "audio/mp4": ".m4a",
+    "application/zip": ".zip", "text/csv": ".csv", "text/vcard": ".vcf",
+}
+
+
+def leer_clave():
+    if ARCHIVO_CLAVE.exists():
+        clave = ARCHIVO_CLAVE.read_text("ascii").strip()
+        if len(clave) >= 20:
+            return clave
+    clave = secrets.token_urlsafe(18)
+    ARCHIVO_CLAVE.write_text(clave, "ascii")
+    return clave
+
+
+# ---------------------------------------------------------------- portapapeles
+
+u32 = ctypes.WinDLL("user32", use_last_error=True)
+k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+k32.GlobalAlloc.restype = w.HGLOBAL
+k32.GlobalAlloc.argtypes = [w.UINT, ctypes.c_size_t]
+k32.GlobalLock.restype = w.LPVOID
+k32.GlobalLock.argtypes = [w.HGLOBAL]
+k32.GlobalUnlock.argtypes = [w.HGLOBAL]
+k32.GlobalFree.argtypes = [w.HGLOBAL]
+u32.OpenClipboard.argtypes = [w.HWND]
+u32.SetClipboardData.restype = w.HANDLE
+u32.SetClipboardData.argtypes = [w.UINT, w.HANDLE]
+u32.RegisterClipboardFormatW.argtypes = [w.LPCWSTR]
+u32.CreateWindowExW.restype = w.HWND
+u32.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [ctypes.c_int] * 4 + [
+    w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID]
+u32.DestroyWindow.argtypes = [w.HWND]
+
+CF_DIB, CF_UNICODETEXT, CF_HDROP = 8, 13, 15
+candado = threading.Lock()
+
+
+def poner_en_portapapeles(formatos):
+    """formatos: lista de (id de formato, bytes)."""
+    with candado:
+        # Ventana invisible: Windows exige un dueño para poder escribir.
+        dueno = u32.CreateWindowExW(0, "STATIC", None, 0, 0, 0, 0, 0, None, None, None, None)
+        try:
+            for _ in range(40):
+                if u32.OpenClipboard(dueno):
+                    break
+                time.sleep(0.05)
+            else:
+                raise OSError("Otro programa tiene ocupado el portapapeles")
+            try:
+                u32.EmptyClipboard()
+                for formato, datos in formatos:
+                    bloque = k32.GlobalAlloc(0x0002, len(datos))
+                    if not bloque:
+                        raise MemoryError
+                    ctypes.memmove(k32.GlobalLock(bloque), datos, len(datos))
+                    k32.GlobalUnlock(bloque)
+                    if not u32.SetClipboardData(formato, bloque):
+                        k32.GlobalFree(bloque)
+                        raise OSError("Windows no aceptó el contenido")
+            finally:
+                u32.CloseClipboard()
+        finally:
+            u32.DestroyWindow(dueno)
+
+
+def copiar_texto(texto):
+    texto = texto.replace("\r\n", "\n").replace("\n", "\r\n")
+    poner_en_portapapeles([(CF_UNICODETEXT, (texto + "\0").encode("utf-16-le", "replace"))])
+
+
+def copiar_archivos(rutas):
+    lista = "".join(str(r) + "\0" for r in rutas) + "\0"
+    formatos = [(CF_HDROP, struct.pack("<IiiII", 20, 0, 0, 0, 1) + lista.encode("utf-16-le"))]
+    if len(rutas) == 1:
+        formatos += formatos_de_imagen(rutas[0])
+    poner_en_portapapeles(formatos)
+
+
+def formatos_de_imagen(ruta):
+    """Una sola foto también se copia como imagen, para pegarla en chats y editores."""
+    if ruta.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"):
+        return []
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(ruta) as original:
+            imagen = ImageOps.exif_transpose(original)
+            png, bmp = io.BytesIO(), io.BytesIO()
+            imagen.convert("RGBA" if "A" in imagen.getbands() else "RGB").save(png, "PNG", compress_level=1)
+            imagen.convert("RGB").save(bmp, "BMP")
+        return [(u32.RegisterClipboardFormatW("PNG"), png.getvalue()), (CF_DIB, bmp.getvalue()[14:])]
+    except Exception:
+        return []  # La foto igual queda copiada como archivo.
+
+
+# ---------------------------------------------------------------- texto
+
+def sin_html(html):
+    html = re.sub(r"(?is)<(script|style|head)\b.*?</\1>", "", html)
+    html = re.sub(r"\s+", " ", html)
+    html = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr)>", "\n", html)
+    return unescape(re.sub(r"<[^>]+>", "", html)).strip()
+
+
+def sin_rtf(rtf):
+    """Saca el texto de un RTF (lo que manda iOS al copiar texto con formato)."""
+    salida, pila, saltar, uc, pendientes = [], [], False, 1, 0
+    ocultos = {"fonttbl", "colortbl", "expandedcolortbl", "stylesheet", "info", "pict", "listtable",
+               "listoverridetable", "header", "footer", "generator"}
+    patron = re.compile(r"\\([a-z]+)(-?\d+)? ?|\\'([0-9a-f]{2})|\\([^a-z])|([{}])|[\r\n]+|(.)", re.I | re.S)
+    for m in patron.finditer(rtf):
+        palabra, numero, hexa, simbolo, llave, letra = m.groups()
+        if llave == "{":
+            pila.append((saltar, uc))
+        elif llave == "}":
+            saltar, uc = pila.pop() if pila else (False, 1)
+        elif palabra:
+            if palabra in ocultos:
+                saltar = True
+            elif palabra == "uc":
+                uc = int(numero or 1)
+            elif saltar:
+                continue
+            elif palabra == "u" and numero:
+                salida.append(chr(int(numero) % 65536))
+                pendientes = uc
+            elif palabra in ("par", "line"):
+                salida.append("\n")
+            elif palabra == "tab":
+                salida.append("\t")
+        elif simbolo == "*":
+            saltar = True
+        elif not saltar:
+            if simbolo in ("\n", "\r"):
+                salida.append("\n")
+                continue
+            texto = bytes([int(hexa, 16)]).decode("cp1252", "replace") if hexa else (
+                {"~": "\u00a0", "-": "", "_": "-"}.get(simbolo, simbolo) if simbolo else letra)
+            if texto and pendientes:
+                pendientes -= 1
+            elif texto:
+                salida.append(texto)
+    return "".join(salida).encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").strip()
+
+
+def como_texto(datos, tipo):
+    """Devuelve el texto si el envío es texto o un enlace; None si es un archivo."""
+    if datos.startswith(b"bplist00") or b"<plist" in datos[:300]:
+        try:
+            return plistlib.loads(datos)["URL"]
+        except Exception:
+            return None
+    if datos.startswith(b"{\\rtf"):
+        return sin_rtf(datos.decode("latin-1"))
+    if tipo and not tipo.startswith("text/") and tipo not in (
+            "application/octet-stream", "application/x-www-form-urlencoded"):
+        return None
+    if tipo in ("text/csv", "text/vcard"):
+        return None
+    try:
+        texto = datos.decode("utf-16" if datos[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+    if "\0" in texto:
+        return None
+    return sin_html(texto) if tipo == "text/html" else texto
+
+
+# ---------------------------------------------------------------- archivos
+
+RESERVADOS = re.compile(r"(?i)^(con|prn|aux|nul|com\d|lpt\d)(\.|$)")
+
+
+def nombre_seguro(nombre):
+    nombre = re.split(r"[\\/]", nombre)[-1]
+    nombre = re.sub(r'[<>:"|?*\x00-\x1f\u202a-\u202e]', "_", nombre).strip(" .")
+    base, punto, ext = nombre.rpartition(".")
+    if punto and base:
+        nombre = base[:120] + "." + ext[:12]
+    else:
+        nombre = nombre[:120]
+    if not nombre or RESERVADOS.match(nombre):
+        nombre = "archivo_" + nombre
+    return nombre
+
+
+def crear_sin_pisar(nombre):
+    """Abre un archivo nuevo; si el nombre existe, agrega (2), (3)..."""
+    CARPETA.mkdir(parents=True, exist_ok=True)
+    ruta = CARPETA / nombre
+    for n in range(2, 10000):
+        try:
+            return ruta, open(ruta, "xb")
+        except FileExistsError:
+            ruta = CARPETA / f"{Path(nombre).stem} ({n}){Path(nombre).suffix}"
+    raise OSError("Demasiados archivos con el mismo nombre")
+
+
+def extension_por_contenido(inicio, tipo):
+    if inicio[:3] == b"\xff\xd8\xff":
+        return ".jpg"
+    if inicio[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if inicio[:4] == b"%PDF":
+        return ".pdf"
+    if inicio[4:8] == b"ftyp":
+        marca = inicio[8:12]
+        if marca in (b"heic", b"heix", b"mif1", b"hevc", b"msf1"):
+            return ".heic"
+        return ".mov" if marca == b"qt  " else ".m4a" if marca == b"M4A " else ".mp4"
+    return EXTENSIONES.get(tipo, ".bin")
+
+
+PUBLICOS = {"icono.png": "image/png", "letra.woff2": "font/woff2", "mesa.jpg": "image/jpeg",
+            "papel.jpg": "image/jpeg", "pano.jpg": "image/jpeg", "dorso.webp": "image/webp"}
+lotes = {}  # lote de la página -> rutas, para copiar juntas varias fotos
+
+
+# ---------------------------------------------------------------- red
+
+def ip_local():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 9))  # No manda nada: solo pregunta qué red se usaría.
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def puntas(cx, cy, radio):
+    """Estrella de cuatro puntas, el palo de la baraja de Magicsend."""
+    c = radio * 0.16
+    return (f"M{cx} {cy - radio}Q{cx + c} {cy - c} {cx + radio} {cy}Q{cx + c} {cy + c} {cx} {cy + radio}"
+            f"Q{cx - c} {cy + c} {cx - radio} {cy}Q{cx - c} {cy - c} {cx} {cy - radio}Z")
+
+
+ESTRELLA = f'<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="#b3202b" d="{puntas(10, 10, 10)}"/></svg>'
+
+
+def dibujar_qr(matriz):
+    """QR con la estrella en el centro. Las esquinas van cuadradas: redondeadas, algunos lectores no lo leen."""
+    n, medio, margen = len(matriz), len(matriz) / 2, 2
+    partes = []
+    for y, fila in enumerate(matriz):
+        for x, prendido in enumerate(fila):
+            if prendido and not (abs(x + .5 - medio) < 4 and abs(y + .5 - medio) < 4):
+                partes.append(f"M{x} {y}h1.02v1.02h-1.02z")
+    return (f'<svg viewBox="{-margen} {-margen} {n + 2 * margen} {n + 2 * margen}" role="img" '
+            f'aria-label="Código QR para conectar el iPhone"><path fill="#17171c" d="{"".join(partes)}"/>'
+            f'<path fill="#b3202b" d="{puntas(medio, medio, 3.7)}"/></svg>')
+
+
+class ErrorCliente(Exception):
+    def __init__(self, codigo, mensaje):
+        super().__init__(mensaje)
+        self.codigo = codigo
+
+
+class Manejador(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "Magicsend"
+    sys_version = ""
+    timeout = 60
+
+    def log_message(self, *args):
+        pass  # Las rutas llevan la clave: no se escriben en ningún lado.
+
+    def responder(self, codigo, cuerpo, tipo="text/plain; charset=utf-8"):
+        if isinstance(cuerpo, str):
+            cuerpo = cuerpo.encode()
+        self.send_response(codigo)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        if codigo >= 400:
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+    def es_este_pc(self):
+        anfitrion = self.headers.get("Host", "").rsplit(":", 1)[0]
+        return self.client_address[0] == "127.0.0.1" and anfitrion in ("localhost", "127.0.0.1")
+
+    def do_GET(self):
+        ruta = urlsplit(self.path).path
+        if ruta == "/iphone":
+            return self.responder(200, (AQUI / "iphone.html").read_bytes(), "text/html; charset=utf-8")
+        if ruta[1:] in PUBLICOS:
+            return self.responder(200, (AQUI / ruta[1:]).read_bytes(), PUBLICOS[ruta[1:]])
+        if ruta == "/" and self.es_este_pc():
+            return self.responder(200, self.pagina_pc(urlsplit(self.path).query == "numero"), "text/html; charset=utf-8")
+        self.responder(404, "No existe")
+
+    def pagina_pc(self, por_numero):
+        import segno
+        # El nombre no cambia al pasar de una red a otra; el número sí.
+        equipo = ip_local() if por_numero else socket.gethostname().lower() + ".local"
+        base = f"http://{equipo}:{PUERTO}"
+        # Corrección Q (25 %): el código se lee aunque la estrella tape el centro.
+        svg = dibujar_qr(segno.make(f"{base}/iphone#{CLAVE}", error="q", micro=False).matrix)
+        return (AQUI / "pc.html").read_text("utf-8").replace("{{QR}}", svg).replace("{{ESTRELLA}}", ESTRELLA).replace("{{OTRO}}", (
+            'Este código deja de servir al cambiar de red. <a href="/">Volver al código normal</a>' if por_numero else
+            '¿No abre en el iPhone? <a href="/?numero">Prueba con el otro código</a>'))
+
+    def do_POST(self):
+        try:
+            partes = urlsplit(self.path).path.strip("/").split("/")
+            if len(partes) != 2 or not hmac.compare_digest(partes[1].encode(), CLAVE.encode()):
+                raise ErrorCliente(403, "Clave incorrecta. Vuelve a escanear el código del PC.")
+            accion = {"texto": self.recibir_texto, "archivo": self.recibir_archivo,
+                      "enviar": self.recibir_atajo}.get(partes[0])
+            if not accion:
+                raise ErrorCliente(404, "No existe")
+            mensaje = accion()
+            self.avisar()
+            self.responder(200, mensaje)
+        except ErrorCliente as e:
+            self.responder(e.codigo, str(e))
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+        except Exception as e:
+            traceback.print_exc()
+            self.responder(500, f"El PC no pudo guardarlo: {e}")
+
+    @staticmethod
+    def avisar():
+        if "PASA_MUDO" not in os.environ:
+            u32.MessageBeep(0x40)
+
+    def bloques(self, maximo):
+        """Lee el cuerpo por partes, venga con tamaño o por trozos (chunked)."""
+        if "chunked" in self.headers.get("Transfer-Encoding", "").lower():
+            total = 0
+            while True:
+                try:
+                    falta = int(self.rfile.readline(100).split(b";")[0], 16)
+                except ValueError:
+                    raise ErrorCliente(400, "Envío dañado")
+                if falta <= 0:
+                    while self.rfile.readline(1000) not in (b"\r\n", b"\n", b""):
+                        pass
+                    return
+                total += falta
+                if total > maximo:
+                    raise ErrorCliente(413, "Es demasiado grande")
+                while falta:
+                    datos = self.rfile.read(min(falta, 1 << 20))
+                    if not datos:
+                        raise ConnectionError
+                    falta -= len(datos)
+                    yield datos
+                self.rfile.readline(10)
+        try:
+            falta = int(self.headers["Content-Length"])
+        except (TypeError, ValueError):
+            raise ErrorCliente(411, "Llegó vacío")
+        if falta < 0 or falta > maximo:
+            raise ErrorCliente(413, "Es demasiado grande")
+        while falta:
+            datos = self.rfile.read(min(falta, 1 << 20))
+            if not datos:
+                raise ConnectionError
+            falta -= len(datos)
+            yield datos
+
+    def recibir_texto(self):
+        texto = b"".join(self.bloques(MAX_TEXTO)).decode("utf-8", "replace")
+        if not texto.strip():
+            raise ErrorCliente(400, "No hay texto para enviar")
+        copiar_texto(texto)
+        return "Texto copiado en el PC"
+
+    def guardar(self, nombre, bloques):
+        ruta, archivo = crear_sin_pisar(nombre)
+        try:
+            with archivo:
+                for datos in bloques:
+                    archivo.write(datos)
+        except BaseException:
+            ruta.unlink(missing_ok=True)  # Un envío cortado no deja archivos a medias.
+            raise
+        return ruta
+
+    def recibir_archivo(self):
+        nombre = nombre_seguro(unquote(self.headers.get("X-Nombre", "")))
+        ruta = self.guardar(nombre, self.bloques(MAX_ARCHIVO))
+        lote = self.headers.get("X-Lote", "")[:40]
+        with candado:
+            rutas = lotes.setdefault(lote, []) if lote else []
+            rutas.append(ruta)
+            for viejo in list(lotes)[:-5]:
+                del lotes[viejo]
+            rutas = list(rutas)
+        copiar_archivos(rutas)
+        return "Guardado y copiado"
+
+    def recibir_atajo(self):
+        """Atajo de iPhone: un solo envío que puede ser texto, enlace, foto o archivo."""
+        tipo = self.headers.get_content_type() if self.headers.get("Content-Type") else ""
+        bloques = self.bloques(MAX_ARCHIVO)
+        inicio, terminado = b"", False
+        while len(inicio) <= MAX_TEXTO:
+            datos = next(bloques, None)
+            if datos is None:
+                terminado = True
+                break
+            inicio += datos
+        if not inicio:
+            raise ErrorCliente(400, "Llegó vacío: copia algo primero")
+        texto = como_texto(inicio, tipo) if terminado else None
+        if texto is not None:
+            if not texto.strip():
+                raise ErrorCliente(400, "No hay texto para enviar")
+            copiar_texto(texto)
+            return "Texto copiado en el PC"
+
+        def todo():
+            yield inicio
+            yield from bloques
+
+        propuesto = self.headers.get_param("filename", header="Content-Disposition")
+        if propuesto:
+            nombre = nombre_seguro(collapse_rfc2231_value(propuesto))
+        else:
+            nombre = time.strftime("iPhone %Y-%m-%d %H.%M.%S") + extension_por_contenido(inicio[:16], tipo)
+        copiar_archivos([self.guardar(nombre, todo())])
+        return "Guardado y copiado en el PC"
+
+
+class Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False  # En Windows, True dejaría abrir dos copias a la vez.
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
+
+
+if __name__ == "__main__":
+    try:
+        servidor = Servidor((ESCUCHA, PUERTO), Manejador)
+    except OSError:
+        sys.exit("Ya está abierto (o el puerto está ocupado).")
+    CLAVE = leer_clave()
+    servidor.serve_forever()

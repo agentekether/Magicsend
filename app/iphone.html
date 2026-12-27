@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="Magicsend">
+<link rel="apple-touch-icon" href="/icono.png">
+<link rel="icon" href="/icono.png">
+<meta name="theme-color" content="#062415">
+<title>Magicsend</title>
+<style>
+  @font-face { font-family:Caprasimo; src:url(/letra.woff2) format("woff2"); }
+  :root { color-scheme:light; --mesa:#062415; --tinta:#1d1a1a; --suave:#655a4e; --rojo:#a51c27; --oro:#e9c078; --linea:#b9a88f; }
+  * { box-sizing:border-box; }
+  html { background:var(--mesa); }
+  body::before { content:""; position:fixed; inset:0; z-index:-1; background:url(/pano.jpg) center/cover; }
+  body { margin:0; color:var(--tinta); font:17px/1.4 -apple-system, "Segoe UI", sans-serif; overflow-x:hidden; }
+  main { max-width:520px; margin:auto; padding:calc(24px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); display:grid; gap:16px; }
+  h1 { font:400 46px/1 Caprasimo, serif; color:#f3e9d8; margin:0; text-align:center; }
+  section, details { background:#eee3d2 url(/papel.jpg) center/cover; border-radius:16px; padding:18px; box-shadow:0 1px 1px #000b, 0 10px 22px #000a; }
+  section { display:grid; gap:12px; }
+  textarea { width:100%; min-height:112px; resize:vertical; border:1.5px solid var(--linea); border-radius:10px; padding:12px; background:#fffaf1; color:inherit; font:inherit; }
+  textarea::placeholder { color:var(--suave); opacity:1; }
+  button, .boton { display:block; width:100%; border:0; border-radius:12px; padding:16px; background:var(--rojo); color:#fff; font:inherit; font-weight:650; line-height:1.2; text-align:center; cursor:pointer; }
+  button:active, .boton:active { transform:scale(.98); }
+  button:disabled, input:disabled + .boton { opacity:.45; }
+  .claro { background:transparent; color:var(--rojo); box-shadow:inset 0 0 0 1.5px var(--rojo); }
+  input[type=file] { position:absolute; opacity:0; pointer-events:none; }
+  input[type=file]:focus-visible + .boton, button:focus-visible, textarea:focus-visible, summary:focus-visible { outline:3px solid var(--tinta); outline-offset:2px; }
+  progress { width:100%; height:10px; appearance:none; -webkit-appearance:none; border:0; border-radius:9px; overflow:hidden; background:#03170d; }
+  progress::-webkit-progress-bar { background:#03170d; } progress::-webkit-progress-value { background:var(--oro); } progress::-moz-progress-bar { background:var(--oro); }
+  #estado { min-height:44px; margin:0; padding:10px 14px; border-radius:12px; font-weight:600; text-align:center; color:#fff; }
+  #estado.bien { background:#03170d; color:var(--oro); } #estado.mal { background:#fff; color:#b51f29; }
+  summary { font-weight:600; cursor:pointer; }
+  ol { padding-left:22px; margin:12px 0; } li { margin:9px 0; }
+  p { margin:0; } .suave { color:var(--suave); font-size:15px; }
+  .vuela { position:fixed; left:50%; bottom:26%; width:140px; height:198px; margin-left:-70px; pointer-events:none; background:url(/dorso.webp) center/100% 100%; filter:drop-shadow(0 12px 16px #000b); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Magicsend</h1>
+  <p id="estado" role="status"></p>
+  <progress id="barra" max="1" value="0" hidden aria-label="Progreso del envío"></progress>
+  <section>
+    <input id="fotos" type="file" multiple accept="image/*,image/heic,image/heif,video/*,video/quicktime"><label class="boton" for="fotos">Fotos y videos</label>
+    <input id="archivos" type="file" multiple><label class="boton claro" for="archivos">Otros archivos</label>
+  </section>
+  <section>
+    <textarea id="texto" aria-label="Texto o enlace" placeholder="Pega aquí un texto o enlace"></textarea>
+    <button id="enviar">Enviar texto</button>
+  </section>
+  <details>
+    <summary>Crear el atajo para no abrir esta página</summary>
+    <ol>
+      <li>Toca este botón:<br><button id="copiar" class="claro" style="margin-top:8px">Copiar dirección</button><span id="direccion" style="display:block;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all"></span></li>
+      <li>Abre la app <b>Atajos</b> y toca <b>+</b>.</li>
+      <li>Agrega la acción <b>Obtener contenido de URL</b> y pega la dirección en <b>URL</b>.</li>
+      <li>Toca la flecha de esa acción. En <b>Método</b> elige <b>POST</b>.</li>
+      <li>En <b>Cuerpo de la solicitud</b> elige <b>Archivo</b>. Toca el campo <b>Archivo</b> y elige la variable <b>Portapapeles</b>.</li>
+      <li>Ponle de nombre <b>Copiar al PC</b> y toca <b>OK</b>.</li>
+    </ol>
+    <p class="suave">Para usarlo: copia algo, corre el atajo y pega en el PC con Ctrl+V. La primera vez, toca Permitir.</p>
+  </details>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  // La clave se queda en la dirección para que «Agregar a inicio» la conserve.
+  let clave = location.hash.slice(1);
+  try { if (clave) localStorage.clave = clave; else clave = localStorage.clave || ''; } catch {}
+  const decir = (t, c = '') => { $('estado').textContent = t; $('estado').className = c; };
+  if (!clave) decir('Escanea el código que muestra el PC', 'mal');
+
+  function mandar(ruta, cuerpo, cabeceras = {}, avance) {
+    return new Promise((bien, mal) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', `/${ruta}/${clave}`);
+      for (const k in cabeceras) x.setRequestHeader(k, cabeceras[k]);
+      if (avance) x.upload.onprogress = e => avance(e.loaded);
+      x.onload = () => x.status === 200 ? bien(x.responseText) : mal(new Error(x.responseText));
+      x.onerror = () => mal(new Error('No encuentro el PC. Revisa que esté prendido y en el mismo WiFi.'));
+      x.send(cuerpo);
+    });
+  }
+
+  // Lo enviado sale como una carta hacia el PC.
+  function volar() {
+    if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    const c = document.createElement('div');
+    c.className = 'vuela';
+    document.body.append(c);
+    c.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1) rotate(-6deg)', opacity: 1, offset: .25 },
+      { transform: 'translateY(-110vh) rotate(200deg)', opacity: 1 }],
+      { duration: 850, easing: 'cubic-bezier(.5,0,.6,1)' }).onfinish = () => c.remove();
+  }
+
+  let ocupado = false;
+  function ocupar(si) {
+    ocupado = si;
+    $('enviar').disabled = $('fotos').disabled = $('archivos').disabled = si;
+    $('barra').hidden = !si;
+  }
+
+  $('enviar').onclick = async () => {
+    if (ocupado) return;
+    if (!$('texto').value.trim()) return decir('Pega primero un texto', 'mal');
+    ocupar(true); $('barra').hidden = true;
+    try {
+      await mandar('texto', $('texto').value, { 'Content-Type': 'text/plain; charset=utf-8' });
+      $('texto').value = '';
+      volar();
+      decir('Listo. Pégalo en el PC con Ctrl+V', 'bien');
+    } catch (e) { decir(e.message, 'mal'); }
+    ocupar(false);
+  };
+
+  async function subir(entrada) {
+    const lista = [...entrada.files];
+    if (!lista.length || ocupado) return;
+    const total = lista.reduce((s, f) => s + f.size, 0) || 1;
+    const lote = Date.now() + '-' + Math.random().toString(36).slice(2);
+    let antes = 0, n = 0;
+    ocupar(true); $('barra').value = 0;
+    try {
+      for (const f of lista) {
+        decir(lista.length > 1 ? `Enviando ${n + 1} de ${lista.length}` : 'Enviando');
+        await mandar('archivo', f, {
+          'Content-Type': 'application/octet-stream',
+          'X-Nombre': encodeURIComponent(f.name), 'X-Lote': lote,
+        }, hecho => { $('barra').value = (antes + hecho) / total; });
+        antes += f.size; n++;
+      }
+      volar();
+      decir(n > 1 ? `Listo. Llegaron ${n} archivos` : 'Listo. Ya está en el PC', 'bien');
+    } catch (e) { decir((n ? `Llegaron ${n} de ${lista.length}. ` : '') + e.message, 'mal'); }
+    entrada.value = '';
+    ocupar(false);
+  }
+  $('fotos').onchange = e => subir(e.target);
+  $('archivos').onchange = e => subir(e.target);
+
+  $('copiar').onclick = () => {
+    // Sin https, Safari solo deja copiar desde un campo de texto seleccionado.
+    const t = document.createElement('textarea');
+    t.value = `${location.origin}/enviar/${clave}`;
+    t.readOnly = true; t.style.cssText = 'position:fixed;top:0;opacity:0';
+    document.body.append(t); t.focus(); t.setSelectionRange(0, t.value.length);
+    const ok = document.execCommand('copy');
+    t.remove();
+    $('copiar').textContent = ok ? 'Copiada' : 'Mantén presionada la dirección para copiarla';
+    $('direccion').textContent = ok ? '' : t.value;
+  };
+</script>
+</body>
+</html>
