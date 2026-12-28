@@ -123,11 +123,19 @@
   }
   const listo = () => decir(mirando ? 'Listo. Ya aparece en tu iPhone' : 'Listo. Abre Magicsend en el iPhone para verlo');
 
+  // Si Magicsend cambió en el PC, esta página se recarga sola cuando no se está usando.
+  // Se intenta una vez por versión, para no quedar recargando sin parar.
+  function ponerAlDia(nueva) {
+    if (!nueva || nueva === '{{VERSION}}' || ocupado || $('texto').value) return;
+    try { if (sessionStorage.version === nueva) return; sessionStorage.version = nueva; } catch { return; }
+    location.reload();
+  }
   async function actualizar() {
     let d;
     try { d = await (await fetch('/pc/lista')).json(); } catch { return; }
     if (d.mirando && !mirando) { try { localStorage.conectado = 1; } catch {} }
     mirando = d.mirando;
+    ponerAlDia(d.version);
     const firma = d.cosas.map(c => c.id).join();
     if (firma === anterior) return;
     anterior = firma;

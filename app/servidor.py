@@ -6,6 +6,7 @@
 Solo responde a quien tenga la clave (va dentro del QR).
 """
 import ctypes
+import hashlib
 import hmac
 import io
 import json
@@ -395,16 +396,16 @@ class Manejador(BaseHTTPRequestHandler):
         ruta = urlsplit(self.path).path
         partes = ruta.strip("/").split("/")
         if ruta == "/iphone":
-            return self.responder(200, (AQUI / "iphone.html").read_bytes(), "text/html; charset=utf-8")
+            return self.responder(200, (AQUI / "iphone.html").read_text("utf-8").replace("{{VERSION}}", version("iphone.html")), "text/html; charset=utf-8")
         if ruta[1:] in PUBLICOS:
             return self.responder(200, (AQUI / ruta[1:]).read_bytes(), PUBLICOS[ruta[1:]])
         if ruta == "/" and self.es_este_pc():
             return self.responder(200, self.pagina_pc(urlsplit(self.path).query == "numero"), "text/html; charset=utf-8")
         if ruta == "/pc/lista" and self.es_este_pc():
-            return self.responder_lista(mirando=time.monotonic() - visto < 12 if visto else False)
+            return self.responder_lista(version=version("pc.html"), mirando=time.monotonic() - visto < 12 if visto else False)
         if len(partes) == 2 and partes[0] == "lista" and self.clave_buena(partes[1]):
             visto = time.monotonic()
-            return self.responder_lista()
+            return self.responder_lista(version=version("iphone.html"))
         if len(partes) == 3 and partes[0] in ("ver", "bajar") and self.clave_buena(partes[1]):
             return self.entregar(partes[2], partes[0] == "ver")
         self.responder(404, "No existe")
@@ -466,7 +467,7 @@ class Manejador(BaseHTTPRequestHandler):
         base = f"http://{equipo}:{PUERTO}"
         # Corrección Q (25 %): el código se lee aunque la estrella tape el centro.
         svg = dibujar_qr(segno.make(f"{base}/iphone#{CLAVE}", error="q", micro=False).matrix)
-        return (AQUI / "pc.html").read_text("utf-8").replace("{{QR}}", svg).replace("{{ESTRELLA}}", ESTRELLA).replace("{{OTRO}}", (
+        return (AQUI / "pc.html").read_text("utf-8").replace("{{VERSION}}", version("pc.html")).replace("{{QR}}", svg).replace("{{ESTRELLA}}", ESTRELLA).replace("{{OTRO}}", (
             'Este código deja de servir al cambiar de red. <a href="/">Volver al código normal</a>' if por_numero else
             '¿No abre en el iPhone? <a href="/?numero">Prueba con el otro código</a>'))
 
@@ -622,6 +623,11 @@ class Manejador(BaseHTTPRequestHandler):
             nombre = time.strftime("iPhone %Y-%m-%d %H.%M.%S") + extension_por_contenido(inicio[:16], tipo)
         copiar_archivos([self.guardar(nombre, todo())])
         return "Guardado y copiado en el PC"
+
+
+def version(pagina):
+    """Cambia cuando cambia la página: así las que están abiertas saben que deben recargarse."""
+    return hashlib.sha256((AQUI / pagina).read_bytes()).hexdigest()[:12]
 
 
 servidores = []  # El principal va primero; al cerrarse, termina el programa.

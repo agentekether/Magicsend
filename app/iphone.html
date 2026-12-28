@@ -281,6 +281,13 @@
     $('delpc').classList.toggle('viejo', si);
     $('titulo').textContent = si ? 'Del PC, sin conexión' : 'Del PC';
   }
+  // Si Magicsend cambió en el PC, esta página se recarga sola cuando no se está usando.
+  // Se intenta una vez por versión, para no quedar recargando sin parar.
+  function ponerAlDia(nueva) {
+    if (!nueva || nueva === '{{VERSION}}' || ocupado || $('texto').value || document.querySelector('.grande') || [...document.querySelectorAll('video, audio')].some(v => !v.paused)) return;
+    try { if (sessionStorage.version === nueva) return; sessionStorage.version = nueva; } catch { return; }
+    location.reload();
+  }
   async function mirar(yaMismo) {
     if (!clave || document.hidden) return;
     if (consulta) { if (yaMismo !== true) return; consulta.abort(); }
@@ -291,10 +298,11 @@
     try {
       const r = await fetch(`/lista/${clave}`, { signal: esta.signal, cache: 'no-store' });
       if (r.ok) {
-        const { cosas } = await r.json();
+        const { cosas, version } = await r.json();
         if (consulta !== esta) return;
         pintar(cosas);
         if (caido) { sinConexion(false); decir(''); }
+        ponerAlDia(version);
       } else if (!ocupado) decir('Clave incorrecta. Vuelve a escanear el código del PC.', 'mal');
     } catch {
       if (consulta !== esta) return;
