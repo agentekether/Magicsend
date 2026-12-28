@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magicsend: pasa fotos y textos entre tu iPhone y tu PC</title>
+<meta name="description" content="Pasa fotos, archivos y textos entre tu iPhone y tu PC con Windows por WiFi. Gratis y sin cuentas.">
+<meta name="theme-color" content="#02120a">
+<meta property="og:title" content="Magicsend">
+<meta property="og:description" content="Sale de tu iPhone y aparece en tu PC. Gratis y sin cuentas.">
+<meta property="og:image" content="https://magicsend.agentekether.workers.dev/mesa.jpg">
+<link rel="icon" href="/icono-192.png">
+<link rel="apple-touch-icon" href="/icono-192.png">
+<link rel="preload" as="image" href="/mesa.jpg">
+<style>
+  @font-face { font-family:Caprasimo; src:url(/letra.woff2) format("woff2"); font-display:swap; }
+  :root { --alto:max(100vh, 640px); --papel:#f3e9d8; --rojo:#a51c27; --oro:#e9c078; }
+  * { box-sizing:border-box; }
+  html { overflow-x:clip; background:#02120a; }
+  body { margin:0; min-height:var(--alto); position:relative; overflow-x:clip; background:#02120a; color:var(--papel); font:18px/1.5 "Segoe UI", -apple-system, system-ui, sans-serif; }
+  .escena { position:fixed; top:0; left:0; height:var(--alto); aspect-ratio:3/2; background:url(/mesa.jpg) 0 0/100% 100%; -webkit-mask-image:linear-gradient(90deg, #000 78%, transparent); mask-image:linear-gradient(90deg, #000 78%, transparent); }
+  .carta { position:absolute; left:18.03%; top:23.93%; width:28.06%; height:64.8%; display:grid; place-items:center; mix-blend-mode:multiply; color:#17171c; container-type:inline-size; }
+  .carta > svg { width:58%; animation:aparecer 1.1s .2s ease-out backwards; }
+  @keyframes aparecer { from { opacity:0; filter:blur(12px); } }
+  .indice { position:absolute; top:4%; left:6%; display:grid; justify-items:center; font:10cqw/1 Caprasimo, serif; }
+  .indice svg { width:7cqw; margin-top:1cqw; }
+  .abajo { top:auto; left:auto; bottom:4%; right:6%; transform:rotate(180deg); }
+  main { position:relative; margin-left:calc(var(--alto) * .84); width:min(470px, calc(100vw - var(--alto) * .84 - 32px)); min-height:var(--alto); display:flex; flex-direction:column; justify-content:center; padding:32px 0; }
+  h1 { font:400 clamp(50px, 5.6vw, 84px)/1 Caprasimo, serif; margin:0 0 16px; }
+  .lema { font-size:24px; line-height:1.35; margin:0 0 28px; text-wrap:balance; }
+  .bajar { display:block; text-align:center; background:var(--rojo); color:#fff; text-decoration:none; font-weight:650; font-size:21px; padding:18px 24px; border-radius:12px; box-shadow:0 1px 1px #000b, 0 10px 24px #000a; }
+  .bajar:hover { background:#b9222e; } .bajar:active { transform:scale(.985); }
+  .dato { margin:12px 0 32px; font-size:16px; color:#c9d2c4; }
+  ol { list-style:none; counter-reset:n; padding:0; margin:0 0 26px; display:grid; gap:16px; }
+  li { counter-increment:n; display:grid; grid-template-columns:34px 1fr; gap:16px; }
+  li::before { content:counter(n); height:46px; margin-top:-8px; border-radius:5px; background:url(/papel.jpg) center/cover; color:var(--rojo); box-shadow:0 1px 1px #000a, 0 5px 10px #0009; display:grid; place-items:center; font:20px/1 Caprasimo, serif; }
+  .nota { margin:0 0 10px; font-size:15px; color:#c9d2c4; }
+  .nota a { color:var(--oro); text-underline-offset:3px; }
+  a:focus-visible { outline:3px solid var(--oro); outline-offset:3px; }
+  [hidden] { display:none !important; }
+  @media (max-aspect-ratio:13/10), (max-width:860px) {
+    .escena { position:relative; height:auto; width:186vw; -webkit-mask-image:linear-gradient(#000 88%, transparent); mask-image:linear-gradient(#000 88%, transparent); }
+    main { margin:0 auto; width:min(520px, 100vw - 40px); min-height:0; padding:4px 0 48px; }
+  }
+  @media (prefers-reduced-motion:reduce) { .carta > svg { animation:none; } }
+</style>
+</head>
+<body>
+<div class="escena" aria-hidden="true">
+  <div class="carta">
+    <span class="indice">M<svg viewBox="0 0 20 20"><path fill="#b3202b" d="M10 0Q11.6 8.4 20 10Q11.6 11.6 10 20Q8.4 11.6 0 10Q8.4 8.4 10 0Z"/></svg></span>
+    <svg viewBox="0 0 20 20"><path fill="#b3202b" d="M10 0Q11.6 8.4 20 10Q11.6 11.6 10 20Q8.4 11.6 0 10Q8.4 8.4 10 0Z"/></svg>
+    <span class="indice abajo">M<svg viewBox="0 0 20 20"><path fill="#b3202b" d="M10 0Q11.6 8.4 20 10Q11.6 11.6 10 20Q8.4 11.6 0 10Q8.4 8.4 10 0Z"/></svg></span>
+  </div>
+</div>
+<main>
+  <h1>Magicsend</h1>
+  <p class="lema">Pasa fotos, archivos y textos entre tu iPhone y tu PC, por WiFi.</p>
+  <a class="bajar" id="bajar" href="/Magicsend-Instalador.exe" download>Descargar para Windows</a>
+  <p class="dato" id="dato">Gratis y sin cuentas. Para Windows 10 y 11. Pesa 9 MB.</p>
+  <ol>
+    <li><span>Abre el archivo descargado y acepta el permiso para que el iPhone se conecte.</span></li>
+    <li><span>Con el iPhone en el mismo WiFi, apunta la cámara a la carta que sale en el PC.</span></li>
+    <li><span>En Safari toca <b>Compartir</b> y luego <b>Agregar a inicio</b>.</span></li>
+  </ol>
+  <p class="nota">Si Windows dice que no reconoce la app, es porque todavía no tiene firma digital. Toca <b>Más información</b> y luego <b>Ejecutar de todas formas</b>.</p>
+  <p class="nota">Tus cosas van directo de un aparato al otro, sin pasar por internet. El código es abierto: <a href="https://github.com/agentekether/Magicsend">míralo en GitHub</a>.</p>
+</main>
+<script>
+  // En el celular el instalador no sirve: ahí el botón comparte el enlace para abrirlo en el PC.
+  if (/iPhone|iPad|Android/.test(navigator.userAgent)) {
+    const b = document.getElementById('bajar'), d = document.getElementById('dato');
+    d.textContent = 'Magicsend se instala en el PC. Envíate este enlace y ábrelo allá.';
+    b.textContent = 'Enviar el enlace a mi PC';
+    b.removeAttribute('download'); b.href = 'mailto:?subject=Magicsend&body=' + encodeURIComponent(location.origin);
+    if (navigator.share) b.onclick = e => { e.preventDefault(); navigator.share({ title: 'Magicsend', url: location.origin }).catch(() => {}); };
+  }
+</script>
+</body>
+</html>

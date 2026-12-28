@@ -1,3 +1,7 @@
 app/clave.txt
 __pycache__/
 *.pyc
+instalador/salida/
+instalador/paquete/
+web/publico/*.exe
+.wrangler/

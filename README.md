@@ -17,7 +17,16 @@ Pasa texto, enlaces, fotos y archivos entre tu iPhone y tu PC con Windows por la
 
 El iPhone no avisa solo: hay que abrir Magicsend para ver lo que llegó. Lo que pones ahí se queda en la lista hasta que lo quites o reinicies el programa. El iPhone solo ve lo que pongas en esa página, no lo que copias en el PC.
 
-## Instalar en el PC
+## Instalar (la forma fácil)
+
+1. En el PC entra a **https://magicsend.agentekether.workers.dev** y toca **Descargar para Windows**. No hace falta instalar Python.
+2. Abre el archivo. Si Windows dice que no reconoce la app, es porque todavía no tiene firma digital: toca **Más información** y luego **Ejecutar de todas formas**.
+3. Acepta el permiso que pide Windows para que el iPhone se pueda conectar. Solo deja entrar a aparatos de tu misma red.
+4. Se abre Magicsend con la carta. Sigue con [Conectar el iPhone](#conectar-el-iphone).
+
+Queda en el escritorio y se prende solo con Windows. Para dejarlo en la barra de tareas, haz clic derecho en el ícono **Magicsend** del escritorio y elige **Anclar a la barra de tareas**. Para quitarlo, búscalo en **Configuración**, **Aplicaciones**.
+
+## Instalar desde el código (con Python)
 
 1. Instala [Python](https://www.python.org/downloads/) 3.10 o más nuevo.
 2. Aquí en GitHub toca **Code** y luego **Download ZIP**.
@@ -32,7 +41,7 @@ Opcional: para pegar fotos dentro de chats y editores, abre una terminal y corre
 1. Abre `http://localhost:8765` en Chrome, Edge o Brave.
 2. Toca **Poner Magicsend en el escritorio y la barra de tareas** y luego **Instalar Magicsend**. Si no ves el botón, abre el menú del navegador y busca **Instalar página como aplicación**. Según el navegador, está dentro de **Guardar y compartir** o de **Aplicaciones**.
 3. Magicsend se abre en su propia ventana, como una app.
-4. Con esa ventana abierta, haz clic derecho en su ícono de la barra de tareas y elige **Anclar a la barra de tareas** (en inglés, **Pin to taskbar**). No es lo mismo que **Anclar a Inicio**, que lo pone en el menú.
+4. Haz clic derecho en el ícono **Magicsend** del escritorio y elige **Anclar a la barra de tareas** (en inglés, **Pin to taskbar**). No es lo mismo que **Anclar a Inicio**, que lo pone en el menú.
 
 Si al abrirlo dice que no se puede conectar, el programa está apagado: dale doble clic a `Abrir.vbs`. Para que eso no pase, sigue los pasos de abajo.
 
@@ -66,6 +75,10 @@ Para copiar en el iPhone y pegar en el PC sin abrir la página, sigue los pasos 
 ## Créditos
 
 El código QR se genera con [segno](https://github.com/heuer/segno), incluido en `app/vendor` con su licencia BSD. La letra del título es [Caprasimo](https://fonts.google.com/specimen/Caprasimo), con licencia OFL. Las fotos de las cartas se generaron con IA.
+
+## Armar el instalador
+
+Los archivos están en `instalador/`. El orden de los comandos está al comienzo de `magicsend.iss`. La página de descarga está en `web/`.
 
 ## Licencia
 

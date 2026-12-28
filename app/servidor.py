@@ -521,6 +521,8 @@ class Manejador(BaseHTTPRequestHandler):
                     dato["ruta"].unlink(missing_ok=True)
                 except OSError:
                     pass  # El iPhone lo está bajando; se borra al volver a abrir Magicsend.
+        elif partes == ["cerrar"]:
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
         else:
             raise ErrorCliente(404, "No existe")
         self.responder(200, "Listo")

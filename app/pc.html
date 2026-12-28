@@ -11,7 +11,8 @@
   @font-face { font-family:Caprasimo; src:url(/letra.woff2) format("woff2"); }
   :root { --alto:max(100vh, 600px); --papel:#f3e9d8; --rojo:#a51c27; --oro:#e9c078; }
   * { box-sizing:border-box; }
-  body { margin:0; min-height:var(--alto); position:relative; overflow-x:hidden; background:#02120a; color:var(--papel); font:18px/1.5 "Segoe UI", system-ui, sans-serif; }
+  html { overflow-x:clip; background:#02120a; }
+  body { margin:0; min-height:var(--alto); position:relative; overflow-x:clip; background:#02120a; color:var(--papel); font:18px/1.5 "Segoe UI", system-ui, sans-serif; }
   .escena { position:fixed; top:0; left:0; height:var(--alto); aspect-ratio:3/2; background:url(/mesa.jpg) 0 0/100% 100%; -webkit-mask-image:linear-gradient(90deg, #000 78%, transparent); mask-image:linear-gradient(90deg, #000 78%, transparent); }
   /* La carta en blanco de la foto: el código se imprime encima, y el papel se ve a través de la tinta. */
   .carta { position:absolute; left:18.03%; top:23.93%; width:28.06%; height:64.8%; display:grid; place-items:center; mix-blend-mode:multiply; color:#17171c; container-type:inline-size; }
@@ -86,11 +87,11 @@
   </details>
   <details id="tener">
     <summary>Poner Magicsend en el escritorio y la barra de tareas</summary>
-    <p id="yaesapp" hidden>Ya está instalado. Para dejarlo abajo, haz clic derecho en su ícono de la barra de tareas y elige <b>Anclar a la barra de tareas</b>.</p>
+    <p id="yaesapp" hidden>Ya está en tu escritorio. Para dejarlo abajo, haz clic derecho en el ícono <b>Magicsend</b> del escritorio y elige <b>Anclar a la barra de tareas</b> (<b>Pin to taskbar</b>). Si no aparece, toca primero <b>Mostrar más opciones</b>.</p>
     <ol id="pasosapp">
       <li><span id="conboton" hidden><button id="instalar">Instalar Magicsend</button></span><span id="sinboton">Abre esta página en Chrome, Edge o Brave. En el menú del navegador busca <b>Instalar página como aplicación</b>.</span></li>
       <li><span>Magicsend se abre en su propia ventana y queda en el escritorio.</span></li>
-      <li><span>Haz clic derecho en su ícono de la barra de tareas, abajo, y elige <b>Anclar a la barra de tareas</b> (<b>Pin to taskbar</b>).</span></li>
+      <li><span>Haz clic derecho en el ícono <b>Magicsend</b> del escritorio y elige <b>Anclar a la barra de tareas</b> (<b>Pin to taskbar</b>).</span></li>
     </ol>
   </details>
 </main>
