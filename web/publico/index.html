@@ -58,19 +58,23 @@
   <p class="lema">Pasa fotos, archivos y textos entre tu iPhone y tu PC, por WiFi.</p>
   <a class="bajar" id="bajar" href="/Magicsend-Instalador.exe" download>Descargar para Windows</a>
   <p class="dato" id="dato">Gratis y sin cuentas. Para Windows 10 y 11. Pesa 9 MB.</p>
-  <ol>
+  <ol id="pasos">
     <li><span>Abre el archivo descargado y acepta el permiso para que el iPhone se conecte.</span></li>
     <li><span>Con el iPhone en el mismo WiFi, apunta la cámara a la carta que sale en el PC.</span></li>
     <li><span>En Safari toca <b>Compartir</b> y luego <b>Agregar a inicio</b>.</span></li>
   </ol>
-  <p class="nota">Si Windows dice que no reconoce la app, es porque todavía no tiene firma digital. Toca <b>Más información</b> y luego <b>Ejecutar de todas formas</b>.</p>
+  <p class="nota" id="aviso">Si Windows dice que no reconoce la app, es porque todavía no tiene firma digital. Toca <b>Más información</b> y luego <b>Ejecutar de todas formas</b>.</p>
   <p class="nota">Tus cosas van directo de un aparato al otro, sin pasar por internet. El código es abierto: <a href="https://github.com/agentekether/Magicsend">míralo en GitHub</a>.</p>
 </main>
 <script>
   // En el celular el instalador no sirve: ahí el botón comparte el enlace para abrirlo en el PC.
   if (/iPhone|iPad|Android/.test(navigator.userAgent)) {
     const b = document.getElementById('bajar'), d = document.getElementById('dato');
-    d.textContent = 'Magicsend se instala en el PC. Envíate este enlace y ábrelo allá.';
+    document.querySelector('.lema').textContent = 'En el celular no se descarga nada. Magicsend se instala en tu PC y el iPhone se conecta con la cámara.';
+    d.textContent = 'Gratis y sin cuentas. Para PC con Windows 10 y 11.';
+    const pasos = ['Abre este enlace en tu PC y descarga Magicsend allá.', 'Con el iPhone en el mismo WiFi, apunta la cámara a la carta que sale en el PC y toca el enlace.', 'Se abre en Safari. Toca <b>Compartir</b> y luego <b>Agregar a inicio</b> para que te quede como una app.'];
+    document.querySelectorAll('#pasos span').forEach((s, i) => s.innerHTML = pasos[i]);
+    document.getElementById('aviso').innerHTML = '¿Ya lo tienes en el PC? No necesitas esta página: abre Magicsend en el PC y escanea la carta.';
     b.textContent = 'Enviar el enlace a mi PC';
     b.removeAttribute('download'); b.href = 'mailto:?subject=Magicsend&body=' + encodeURIComponent(location.origin);
     if (navigator.share) b.onclick = e => { e.preventDefault(); navigator.share({ title: 'Magicsend', url: location.origin }).catch(() => {}); };
