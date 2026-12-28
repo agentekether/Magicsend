@@ -2,7 +2,6 @@
 
 Uso: python armar.py <carpeta de salida>. Necesita Pillow instalado en este Python.
 """
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -34,4 +33,7 @@ for lic in (base / "Lib" / "site-packages").glob("[Pp]illow-*/licenses/LICENSE")
 (motor / f"{version}._pth").write_text("Lib\nDLLs\n", "ascii")
 shutil.copytree(RAIZ / "app", destino / "app", ignore=shutil.ignore_patterns("__pycache__", "clave.txt", "historial"))
 shutil.copy2(RAIZ / "LICENSE", destino)
+# La página de descarga dice cuál es la última versión; las copias instaladas la comparan con la suya.
+numero = (RAIZ / "app" / "version.txt").read_text("ascii").strip()
+(RAIZ / "web" / "publico" / "version.json").write_text(f'{{"version":"{numero}"}}\n', "ascii")
 print(sum(f.stat().st_size for f in destino.rglob("*") if f.is_file()) // 1000, "KB")

@@ -69,6 +69,7 @@ Para copiar en el iPhone y pegar en el PC sin abrir la página, sigue los pasos 
 
 - Cada PC crea su propia clave la primera vez, en `app\clave.txt`, y el historial queda en `app\historial`. No compartas ese archivo ni tu código QR: con ellos, alguien en tu red puede enviarte cosas y ver lo que tengas en la lista para el iPhone.
 - El envío va sin cifrar dentro de la red. Úsalo en tu casa o con tu punto de acceso, no en WiFi público.
+- Una vez al día, la página del PC lee el número de la última versión en la página de descarga y te avisa si hay una nueva. No envía nada de lo que compartes.
 - Para cambiar la clave: cierra el programa, borra `app\clave.txt`, ábrelo y escanea el código nuevo.
 - Para cerrarlo: termina `python.exe` en el Administrador de tareas o reinicia el PC.
 

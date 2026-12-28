@@ -467,7 +467,7 @@ class Manejador(BaseHTTPRequestHandler):
         base = f"http://{equipo}:{PUERTO}"
         # Corrección Q (25 %): el código se lee aunque la estrella tape el centro.
         svg = dibujar_qr(segno.make(f"{base}/iphone#{CLAVE}", error="q", micro=False).matrix)
-        return (AQUI / "pc.html").read_text("utf-8").replace("{{VERSION}}", version("pc.html")).replace("{{QR}}", svg).replace("{{ESTRELLA}}", ESTRELLA).replace("{{OTRO}}", (
+        return (AQUI / "pc.html").read_text("utf-8").replace("{{NUMERO}}", (AQUI / "version.txt").read_text("ascii").strip()).replace("{{VERSION}}", version("pc.html")).replace("{{QR}}", svg).replace("{{ESTRELLA}}", ESTRELLA).replace("{{OTRO}}", (
             'Este código deja de servir al cambiar de red. <a href="/">Volver al código normal</a>' if por_numero else
             '¿No abre en el iPhone? <a href="/?numero">Prueba con el otro código</a>'))
 

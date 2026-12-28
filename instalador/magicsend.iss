@@ -1,7 +1,7 @@
 ; Instalador de Magicsend. Se arma con Inno Setup 6:
 ;   python armar.py paquete
 ;   ISCC /DPaquete=paquete magicsend.iss
-#define Version "1.2.0"
+#define Version Trim(FileRead(FileOpen(SourcePath + "..\app\version.txt")))
 #ifndef Paquete
   #define Paquete "paquete"
 #endif

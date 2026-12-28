@@ -4,3 +4,6 @@
   Referrer-Policy: strict-origin-when-cross-origin
 /Magicsend-Instalador.exe
   Content-Disposition: attachment; filename="Magicsend-Instalador.exe"
+/version.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-store
