@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 import traceback
+import winreg
 from ctypes import wintypes as w
 from email.utils import collapse_rfc2231_value
 from html import unescape
@@ -276,6 +277,7 @@ ABRIBLES = {*VISIBLES, ".heif", ".bmp", ".pdf", ".txt", ".csv", ".docx", ".xlsx"
 salida = {}
 candado_salida = threading.Lock()
 visto = 0.0  # Última vez que un iPhone miró la lista.
+llego = False  # Si algún aparato ha podido entrar desde la red.
 
 
 def guardar_historial():
@@ -352,6 +354,90 @@ def ip_local():
         s.close()
 
 
+class _Direccion(ctypes.Structure):
+    _fields_ = [("sigue", ctypes.c_void_p), ("ip", ctypes.c_char * 16), ("mascara", ctypes.c_char * 16), ("contexto", w.DWORD)]
+
+
+class _Tarjeta(ctypes.Structure):
+    _fields_ = [("sigue", ctypes.c_void_p), ("combo", w.DWORD), ("nombre", ctypes.c_char * 260),
+                ("descripcion", ctypes.c_char * 132), ("largo", w.UINT), ("fisica", ctypes.c_ubyte * 8),
+                ("indice", w.DWORD), ("tipo", w.UINT), ("dhcp", w.UINT), ("actual", ctypes.c_void_p),
+                ("ips", _Direccion), ("puertas", _Direccion)]
+
+
+def ip_de_la_casa():
+    """La dirección en el WiFi o el cable. Con una VPN o máquinas virtuales, la que Windows prefiere puede no servirle al iPhone."""
+    preferida, buenas = ip_local(), []
+    try:
+        pedir, tamano = ctypes.WinDLL("iphlpapi").GetAdaptersInfo, w.ULONG(0)
+        pedir(None, ctypes.byref(tamano))
+        memoria = ctypes.create_string_buffer(tamano.value + 4096)
+        tamano.value += 4096
+        lugar = ctypes.addressof(memoria) if pedir(memoria, ctypes.byref(tamano)) == 0 else None
+        while lugar:
+            t = _Tarjeta.from_address(lugar)
+            # 6 es cable y 71 es WiFi. Sin puerta de enlace no hay otros aparatos ahí.
+            if (t.tipo in (6, 71) and t.puertas.ip not in (b"", b"0.0.0.0") and t.ips.ip not in (b"", b"0.0.0.0")
+                    and not re.search(rb"virtual|vmware|hyper-v|vpn|\btap\b|tap-|tunnel|wireguard|wintun", t.descripcion, re.I)):
+                buenas.append((t.ips.ip.decode(), t.tipo))
+            lugar = t.sigue
+    except (OSError, AttributeError):
+        pass
+    ips = [ip for ip, tipo in sorted(buenas, key=lambda b: b[1] != 71)]
+    return preferida if preferida in ips or not ips else ips[0]
+
+
+# ---------------------------------------------------------------- permiso de Windows
+
+MOTOR_PROPIO = AQUI.parent / "motor" / "pythonw.exe"
+
+
+def permiso_de_red():
+    """«si», «falta» o «bloqueado», según las reglas de Windows para este programa."""
+    try:
+        yo, estado = os.path.normcase(os.path.realpath(sys.executable)), "falta"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\SharedAccess"
+                            r"\Parameters\FirewallPolicy\FirewallRules") as k:
+            for i in range(winreg.QueryInfoKey(k)[1]):
+                regla = dict(p.split("=", 1) for p in str(winreg.EnumValue(k, i)[1]).split("|") if "=" in p)
+                if (regla.get("Active") != "TRUE" or regla.get("Dir") != "In" or regla.get("Protocol", "6") != "6"
+                        or os.path.normcase(os.path.expandvars(regla.get("App", ""))) != yo):
+                    continue
+                if regla.get("Action") == "Block":
+                    return "bloqueado"  # Un bloqueo le gana a cualquier permiso.
+                estado = "si"
+        return estado
+    except OSError:
+        return "si"  # No se pudo saber: mejor no asustar.
+
+
+def orden_de_permiso(programa, limpiar):
+    """Si alguna vez se dijo «No», Windows guarda un bloqueo: hay que quitarlo antes de dar el permiso."""
+    netsh = r"%SystemRoot%\System32\netsh.exe advfirewall firewall"
+    quitar = f'{netsh} delete rule name=all program="{programa}" & ' if limpiar else ""
+    return (f'/c "{quitar}{netsh} add rule name="Magicsend" dir=in action=allow protocol=TCP localport={PUERTO} '
+            f'remoteip=localsubnet profile=any program="{programa}""')
+
+
+def dar_permiso():
+    """Windows muestra su ventana de permiso. Devuelve si la persona dijo que sí."""
+    if "PASA_MUDO" in os.environ:
+        return False
+    abrir = ctypes.WinDLL("shell32").ShellExecuteW
+    abrir.argtypes, abrir.restype = [w.HWND, w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, ctypes.c_int], ctypes.c_void_p
+    programa = os.path.realpath(sys.executable)
+    # Solo se borran reglas del motor propio: un Python compartido puede tener permisos de otros programas.
+    propio = os.path.normcase(programa) == os.path.normcase(os.path.realpath(MOTOR_PROPIO))
+    sistema = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    if (abrir(None, "runas", os.path.join(sistema, "cmd.exe"), orden_de_permiso(programa, propio), sistema, 0) or 0) <= 32:
+        return False
+    for _ in range(20):
+        time.sleep(0.5)
+        if permiso_de_red() == "si":
+            return True
+    return False
+
+
 def puntas(cx, cy, radio):
     """Estrella de cuatro puntas, el palo de la baraja de Magicsend."""
     c = radio * 0.16
@@ -387,6 +473,15 @@ class Manejador(BaseHTTPRequestHandler):
     sys_version = ""
     timeout = 60
 
+    def handle(self):
+        try:
+            # El iPhone a veces prueba primero la conexión segura (https). Se cierra ya, para que siga con la normal.
+            if self.rfile.peek(1)[:1] == b"\x16":
+                return
+        except OSError:
+            return
+        super().handle()
+
     def log_message(self, *args):
         pass  # Las rutas llevan la clave: no se escriben en ningún lado.
 
@@ -411,21 +506,24 @@ class Manejador(BaseHTTPRequestHandler):
         return self.client_address[0] in ("127.0.0.1", "::1") and anfitrion in ("localhost", "127.0.0.1")
 
     def do_GET(self):
-        global visto
+        global visto, llego
         ruta = urlsplit(self.path).path
         partes = ruta.strip("/").split("/")
         if ruta == "/iphone":
-            return self.responder(200, (AQUI / "iphone.html").read_text("utf-8").replace("{{VERSION}}", version("iphone.html")), "text/html; charset=utf-8")
+            llego = llego or self.client_address[0] not in ("127.0.0.1", "::1")
+            return self.responder(200, (AQUI / "iphone.html").read_text("utf-8").replace("{{NOMBRE}}", nombre_en_red()).replace("{{VERSION}}", version("iphone.html")), "text/html; charset=utf-8")
         if ruta[1:] in PUBLICOS:
             return self.responder(200, (AQUI / ruta[1:]).read_bytes(), PUBLICOS[ruta[1:]])
         if ruta == "/" and self.es_este_pc():
-            return self.responder(200, self.pagina_pc(urlsplit(self.path).query == "numero"), "text/html; charset=utf-8")
+            return self.responder(200, self.pagina_pc(urlsplit(self.path).query == "nombre"), "text/html; charset=utf-8")
         if ruta == "/pc/lista" and self.es_este_pc():
-            return self.responder_lista(version=version("pc.html"), mirando=time.monotonic() - visto < 12 if visto else False)
+            return self.responder_lista(version=version("pc.html"), mirando=time.monotonic() - visto < 12 if visto else False,
+                                        llego=llego, permiso=permiso_de_red())
         if len(partes) == 3 and partes[0] == "pc" and partes[1] in ("ver", "bajar") and self.es_este_pc():
             return self.entregar(partes[2], partes[1] == "ver")
         if len(partes) == 2 and partes[0] == "lista" and self.clave_buena(partes[1]):
             visto = time.monotonic()
+            llego = llego or self.client_address[0] not in ("127.0.0.1", "::1")
             return self.responder_lista(version=version("iphone.html"))
         if len(partes) == 3 and partes[0] in ("ver", "bajar") and self.clave_buena(partes[1]):
             return self.entregar(partes[2], partes[0] == "ver")
@@ -481,16 +579,17 @@ class Manejador(BaseHTTPRequestHandler):
                 self.wfile.write(datos)
                 falta -= len(datos)
 
-    def pagina_pc(self, por_numero):
+    def pagina_pc(self, por_nombre):
         import segno
-        # El nombre no cambia al pasar de una red a otra; el número sí.
-        equipo = ip_local() if por_numero else socket.gethostname().lower() + ".local"
+        # El número abre en más redes. El nombre no cambia al pasar de una red a otra: la página del iPhone
+        # se pasa sola al nombre cuando comprueba que ahí le sirve.
+        equipo = nombre_en_red() if por_nombre else ip_de_la_casa()
         base = f"http://{equipo}:{PUERTO}"
         # Corrección Q (25 %): el código se lee aunque la estrella tape el centro.
         svg = dibujar_qr(segno.make(f"{base}/iphone#{CLAVE}", error="q", micro=False).matrix)
         return (AQUI / "pc.html").read_text("utf-8").replace("{{NUMERO}}", (AQUI / "version.txt").read_text("ascii").strip()).replace("{{VERSION}}", version("pc.html")).replace("{{QR}}", svg).replace("{{ESTRELLA}}", ESTRELLA).replace("{{OTRO}}", (
-            'Este código deja de servir al cambiar de red. <a href="/">Volver al código normal</a>' if por_numero else
-            '¿No abre en el iPhone? <a href="/?numero">Prueba con el otro código</a>'))
+            '<a href="/">Volver al código normal</a>' if por_nombre else
+            '¿No abre en el iPhone? <a href="/?nombre">Prueba con el otro código</a>'))
 
     def do_POST(self):
         try:
@@ -589,6 +688,10 @@ class Manejador(BaseHTTPRequestHandler):
                     os.startfile(ruta)
                 else:
                     subprocess.Popen(f'explorer /select,"{ruta}"')
+        elif partes == ["permiso"]:
+            list(self.bloques(1000))
+            if not dar_permiso():
+                raise ErrorCliente(409, "Windows no dio el permiso. Toca otra vez y elige Sí")
         elif partes == ["cerrar"]:
             threading.Thread(target=servidores[0].shutdown, daemon=True).start()
         else:
@@ -662,6 +765,10 @@ class Manejador(BaseHTTPRequestHandler):
         copiar_archivos([ruta])
         anotar_recibido(ruta=ruta)
         return "Guardado y copiado en el PC"
+
+
+def nombre_en_red():
+    return socket.gethostname().lower() + ".local"
 
 
 def version(pagina):

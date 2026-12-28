@@ -62,7 +62,7 @@ Para copiar en el iPhone y pegar en el PC sin abrir la página, sigue los pasos 
 ## Si algo falla
 
 - **No encuentra el PC:** revisa que esté prendido, sin suspender y en la misma red. Algunos WiFi de hoteles y oficinas no dejan que los aparatos se vean entre sí.
-- **El código no abre:** usa **Prueba con el otro código**, debajo del QR.
+- **El iPhone sale en blanco:** mira la página de Magicsend en el PC. Si falta el permiso de Windows, ahí sale el botón **Permitir que el iPhone entre**. Si no sale, revisa que los dos estén en el mismo WiFi, sin red de invitados ni VPN, y que otro antivirus no lo esté bloqueando. También puedes usar **Prueba con el otro código**, debajo del QR.
 - **Fotos convertidas o videos comprimidos:** al elegirlos en el iPhone, toca **Opciones** y elige el formato **Actual**.
 
 ## Seguridad

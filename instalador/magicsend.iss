@@ -62,7 +62,8 @@ Name: "{userstartup}\Magicsend"; Filename: "{app}\motor\pythonw.exe"; Parameters
 
 [Run]
 ; La regla solo deja entrar a aparatos de la misma red, y solo a este programa y este puerto.
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Magicsend"" dir=in action=allow protocol=TCP localport=8765 remoteip=localsubnet profile=any program=""{app}\motor\pythonw.exe"""; Verb: runas; Flags: shellexec waituntilterminated runhidden; Tasks: red
+; Si antes se dijo «No», Windows guardó un bloqueo que le gana al permiso: primero se quita.
+Filename: "{sys}\cmd.exe"; Parameters: "/c ""{sys}\netsh.exe advfirewall firewall delete rule name=all program=""{app}\motor\pythonw.exe"" & {sys}\netsh.exe advfirewall firewall add rule name=""Magicsend"" dir=in action=allow protocol=TCP localport=8765 remoteip=localsubnet profile=any program=""{app}\motor\pythonw.exe"""""; WorkingDir: "{sys}"; Verb: runas; Flags: shellexec waituntilterminated runhidden; Tasks: red
 Filename: "{app}\motor\pythonw.exe"; Parameters: """{app}\app\abrir.py"""; WorkingDir: "{app}\app"; Description: "{cm:Abrir}"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]

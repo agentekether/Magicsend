@@ -62,6 +62,7 @@
   .aviso { margin:0 0 16px; padding:12px 16px; border:1px solid var(--oro, #e9c078); border-radius:10px; font-size:16px; }
   .aviso a { color:#e9c078; font-weight:650; text-underline-offset:3px; }
   .aviso[hidden] { display:none; }
+  #permitir { display:block; margin-top:10px; }
   .nota { margin:0 0 10px; font-size:15px; color:#c9d2c4; }
   a { color:var(--oro); text-underline-offset:3px; }
   a:focus-visible { outline:3px solid var(--oro); outline-offset:3px; border-radius:3px; }
@@ -102,6 +103,7 @@
     <li><span>En Safari toca <b>Compartir</b> y luego <b>Agregar a inicio</b>.</span></li>
   </ol>
   <p class="nota">{{OTRO}}</p>
+  <div class="aviso" id="permiso" hidden><span id="porque"></span><button id="permitir">Permitir que el iPhone entre</button></div>
   <p class="nota">Las fotos y archivos llegan a Descargas, en la carpeta «Desde iPhone». No compartas este código: con él, alguien en tu WiFi puede enviar cosas a este PC y ver lo que pongas aquí para el iPhone.</p>
   </details>
   <details id="tener">
@@ -178,12 +180,34 @@
     boton('Borrar', async () => { await pedir('quitar/' + c.id); actualizar(); });
     d.append(botones);
   }
+  // Si ningún iPhone ha podido entrar, se dice por qué y cómo arreglarlo.
+  const abierta = Date.now();
+  let pidiendo = false;
+  function revisarEntrada(d) {
+    let antes = false;
+    try { antes = !!localStorage.conectado; } catch {}
+    const falta = d.permiso !== 'si', tarde = Date.now() - abierta > 45000;
+    const ver = !d.llego && (d.permiso === 'bloqueado' || !antes && (falta || tarde));
+    if (pidiendo) return;
+    $('permiso').hidden = !ver; $('permitir').hidden = !falta;
+    if (!ver) return;
+    $('porque').textContent = falta
+      ? 'Windows todavía no deja que el iPhone entre a este PC, y por eso puede salir en blanco. Toca el botón y elige Sí.'
+      : '¿El iPhone sale en blanco? Todavía no ha llegado a este PC. Revisa que los dos estén en el mismo WiFi, que no sea una red de invitados y que no haya una VPN prendida. Si tienes otro antivirus, dale permiso a Magicsend ahí.';
+    if (falta) $('conectar').open = true;
+  }
+  $('permitir').onclick = async () => {
+    pidiendo = true; $('permitir').disabled = true; $('porque').textContent = 'Elige Sí en la ventana de Windows.';
+    try { await mandar('permiso', ''); $('porque').textContent = 'Listo. Escanea otra vez la carta con el iPhone.'; $('permitir').hidden = true; setTimeout(() => { pidiendo = false; }, 15000); }
+    catch (e) { $('porque').textContent = e.message; setTimeout(() => { pidiendo = false; }, 8000); }
+    $('permitir').disabled = false;
+  };
   async function actualizar() {
     let d;
     try { d = await (await fetch('/pc/lista')).json(); } catch { return; }
     if (d.mirando && !mirando) { try { localStorage.conectado = 1; } catch {} }
     mirando = d.mirando;
-    ponerAlDia(d.version);
+    ponerAlDia(d.version); revisarEntrada(d);
     const firma = d.cosas.map(c => c.id).join();
     if (firma === anterior) return;
     const ya = new Map([...$('lista').children].map(e => [e.dataset.id, e]));

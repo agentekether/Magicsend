@@ -310,11 +310,17 @@
     } catch {
       if (consulta !== esta) return;
       sinConexion(true);
-      if (!ocupado) decir('No encuentro el PC. Revisa que esté prendido y en el mismo WiFi.', 'mal');
+      if (!ocupado) decir('No encuentro el PC. Revisa que esté prendido y en el mismo WiFi. Si sigue igual, escanea otra vez la carta.', 'mal');
     } finally {
       clearTimeout(limite);
       if (consulta === esta) consulta = null;
     }
+  }
+  // La carta trae el número del PC, que cambia de una red a otra. Si el nombre abre aquí, se usa el nombre.
+  if (clave && !navigator.standalone && /^[\d.]+$/.test(location.hostname) && location.hostname !== '127.0.0.1') {
+    const base = 'http://{{NOMBRE}}:' + location.port, prueba = new Image(), desde = Date.now();
+    prueba.onload = () => { if (Date.now() - desde < 5000 && !ocupado && !$('texto').value) location.replace(base + '/iphone#' + clave); };
+    prueba.src = base + '/icono-192.png?' + desde;
   }
   mirar(); setInterval(mirar, 4000);
   for (const e of ['pageshow', 'focus', 'online']) addEventListener(e, () => mirar(true));
