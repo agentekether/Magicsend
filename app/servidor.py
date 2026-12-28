@@ -388,7 +388,7 @@ class Manejador(BaseHTTPRequestHandler):
 
     def es_este_pc(self):
         anfitrion = self.headers.get("Host", "").rsplit(":", 1)[0]
-        return self.client_address[0] == "127.0.0.1" and anfitrion in ("localhost", "127.0.0.1")
+        return self.client_address[0] in ("127.0.0.1", "::1") and anfitrion in ("localhost", "127.0.0.1")
 
     def do_GET(self):
         global visto
@@ -555,7 +555,7 @@ class Manejador(BaseHTTPRequestHandler):
             list(self.bloques(1000))
             borrar_de_salida(partes[1])
         elif partes == ["cerrar"]:
-            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            threading.Thread(target=servidores[0].shutdown, daemon=True).start()
         else:
             raise ErrorCliente(404, "No existe")
         self.responder(200, "Listo")
@@ -624,6 +624,9 @@ class Manejador(BaseHTTPRequestHandler):
         return "Guardado y copiado en el PC"
 
 
+servidores = []  # El principal va primero; al cerrarse, termina el programa.
+
+
 class Servidor(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False  # En Windows, True dejaría abrir dos copias a la vez.
@@ -633,6 +636,14 @@ class Servidor(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
+class ServidorIPv6(Servidor):
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        super().server_bind()
+
+
 if __name__ == "__main__":
     try:
         servidor = Servidor((ESCUCHA, PUERTO), Manejador)
@@ -640,4 +651,11 @@ if __name__ == "__main__":
         sys.exit("Ya está abierto (o el puerto está ocupado).")
     CLAVE = leer_clave()
     cargar_historial()
+    servidores.append(servidor)
+    # El nombre del PC también lleva a su dirección IPv6. Si ahí no contesta nadie, el iPhone puede quedarse en blanco.
+    try:
+        otro = ServidorIPv6(("::" if ESCUCHA == "0.0.0.0" else "::1", PUERTO), Manejador)
+        threading.Thread(target=otro.serve_forever, daemon=True).start()
+    except OSError:
+        pass  # Este PC no tiene IPv6.
     servidor.serve_forever()
