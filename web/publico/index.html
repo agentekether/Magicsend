@@ -71,13 +71,18 @@
   if (/iPhone|iPad|Android/.test(navigator.userAgent)) {
     const b = document.getElementById('bajar'), d = document.getElementById('dato');
     document.querySelector('.lema').textContent = 'En el celular no se descarga nada. Magicsend se instala en tu PC y el iPhone se conecta con la cámara.';
-    d.textContent = 'Gratis y sin cuentas. Para PC con Windows 10 y 11.';
+    d.innerHTML = 'O escribe esto en el navegador de tu PC: <b style="user-select:all">' + location.host + '</b>. Gratis y sin cuentas, para Windows 10 y 11.'; d.style.overflowWrap = 'anywhere';
     const pasos = ['Abre este enlace en tu PC y descarga Magicsend allá.', 'Con el iPhone en el mismo WiFi, apunta la cámara a la carta que sale en el PC y toca el enlace.', 'Se abre en Safari. Toca <b>Compartir</b> y luego <b>Agregar a inicio</b> para que te quede como una app.'];
     document.querySelectorAll('#pasos span').forEach((s, i) => s.innerHTML = pasos[i]);
     document.getElementById('aviso').innerHTML = '¿Ya lo tienes en el PC? No necesitas esta página: abre Magicsend en el PC y escanea la carta.';
     b.textContent = 'Enviar el enlace a mi PC';
-    b.removeAttribute('download'); b.href = 'mailto:?subject=Magicsend&body=' + encodeURIComponent(location.origin);
-    if (navigator.share) b.onclick = e => { e.preventDefault(); navigator.share({ title: 'Magicsend', url: location.origin }).catch(() => {}); };
+    b.removeAttribute('download'); b.href = '#bajar';
+    // Dentro de otras apps a veces no se puede compartir: ahí se copia el enlace.
+    b.onclick = async e => {
+      e.preventDefault();
+      try { if (navigator.share) return await navigator.share({ title: 'Magicsend', url: location.origin }); } catch (x) { if (x.name === 'AbortError') return; }
+      try { await navigator.clipboard.writeText(location.origin); b.textContent = 'Enlace copiado. Pégalo en tu PC'; } catch { b.textContent = 'Escribe la dirección de abajo en tu PC'; }
+    };
   }
 </script>
 </body>

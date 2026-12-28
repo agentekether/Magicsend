@@ -1,6 +1,12 @@
 {
   "name": "magicsend",
+  "main": "./entrada.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "assets": { "directory": "./publico" }
+  "assets": {
+    "directory": "./publico",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/Magicsend-Instalador.exe"]
+  }
 }
