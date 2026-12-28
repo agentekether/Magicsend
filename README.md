@@ -2,12 +2,20 @@
 
 ![Abanico de cartas sobre una mesa de paño verde](app/mesa.jpg)
 
-Manda texto, enlaces, fotos y archivos de tu iPhone a tu PC con Windows por la misma red WiFi. Sin cuentas y sin instalar nada en el iPhone.
+Pasa texto, enlaces, fotos y archivos entre tu iPhone y tu PC con Windows por la misma red WiFi, en los dos sentidos. Sin cuentas y sin instalar nada en el iPhone.
+
+## Del iPhone al PC
 
 - **Texto y enlaces:** quedan copiados en el PC. Pega con Ctrl+V.
 - **Fotos, videos y archivos:** quedan en `Descargas\Desde iPhone`, sin comprimir, y también copiados.
 
-Funciona del iPhone al PC, no al revés.
+## Del PC al iPhone
+
+1. En el PC abre `http://localhost:8765` o dale doble clic a `Abrir.vbs`.
+2. Arrastra fotos o archivos a la página, pégalos con Ctrl+V o escribe un texto.
+3. En el iPhone abre Magicsend: aparecen arriba, en **Del PC**. Copia el texto, descarga el archivo o mantén presionada la foto para guardarla en Fotos.
+
+El iPhone no avisa solo: hay que abrir Magicsend para ver lo que llegó. Lo que pones ahí se queda en la lista hasta que lo quites o reinicies el programa. El iPhone solo ve lo que pongas en esa página, no lo que copias en el PC.
 
 ## Instalar en el PC
 
@@ -40,7 +48,7 @@ Para copiar en el iPhone y pegar en el PC sin abrir la página, sigue los pasos 
 
 ## Seguridad
 
-- Cada PC crea su propia clave la primera vez, en `app\clave.txt`. No compartas ese archivo ni tu código QR.
+- Cada PC crea su propia clave la primera vez, en `app\clave.txt`. No compartas ese archivo ni tu código QR: con ellos, alguien en tu red puede enviarte cosas y ver lo que tengas en la lista para el iPhone.
 - El envío va sin cifrar dentro de la red. Úsalo en tu casa o con tu punto de acceso, no en WiFi público.
 - Para cambiar la clave: cierra el programa, borra `app\clave.txt`, ábrelo y escanea el código nuevo.
 - Para cerrarlo: termina `python.exe` en el Administrador de tareas o reinicia el PC.

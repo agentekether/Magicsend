@@ -2,18 +2,22 @@
 
 - Texto y enlaces: quedan copiados en Windows, listos para Ctrl+V.
 - Fotos y archivos: se guardan en Descargas\\Desde iPhone y quedan copiados.
+- Del PC al iPhone: lo que se pone en la página del PC espera en una lista que ve el iPhone.
 Solo responde a quien tenga la clave (va dentro del QR).
 """
 import ctypes
 import hmac
 import io
+import json
 import os
 import plistlib
 import re
 import secrets
+import shutil
 import socket
 import struct
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -22,7 +26,7 @@ from email.utils import collapse_rfc2231_value
 from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI / "vendor"))
@@ -30,6 +34,7 @@ sys.path.insert(0, str(AQUI / "vendor"))
 PUERTO = int(os.environ.get("PASA_PUERTO", "8765"))
 ESCUCHA = os.environ.get("PASA_ESCUCHA", "0.0.0.0")
 CARPETA = Path(os.environ.get("PASA_CARPETA", Path.home() / "Downloads" / "Desde iPhone"))
+SALIDA = Path(os.environ.get("PASA_SALIDA", Path(tempfile.gettempdir()) / "Magicsend para el iPhone"))
 ARCHIVO_CLAVE = AQUI / "clave.txt"
 MAX_TEXTO = 5 * 1024 * 1024
 MAX_ARCHIVO = 8 * 1024 ** 3
@@ -224,15 +229,15 @@ def nombre_seguro(nombre):
     return nombre
 
 
-def crear_sin_pisar(nombre):
+def crear_sin_pisar(nombre, carpeta):
     """Abre un archivo nuevo; si el nombre existe, agrega (2), (3)..."""
-    CARPETA.mkdir(parents=True, exist_ok=True)
-    ruta = CARPETA / nombre
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = carpeta / nombre
     for n in range(2, 10000):
         try:
             return ruta, open(ruta, "xb")
         except FileExistsError:
-            ruta = CARPETA / f"{Path(nombre).stem} ({n}){Path(nombre).suffix}"
+            ruta = carpeta / f"{Path(nombre).stem} ({n}){Path(nombre).suffix}"
     raise OSError("Demasiados archivos con el mismo nombre")
 
 
@@ -254,6 +259,28 @@ def extension_por_contenido(inicio, tipo):
 PUBLICOS = {"icono.png": "image/png", "letra.woff2": "font/woff2", "mesa.jpg": "image/jpeg",
             "papel.jpg": "image/jpeg", "pano.jpg": "image/jpeg", "dorso.webp": "image/webp"}
 lotes = {}  # lote de la página -> rutas, para copiar juntas varias fotos
+
+
+# ---------------------------------------------------------------- del PC al iPhone
+
+# Lo único que se muestra dentro de la página. Lo demás solo se descarga: así un archivo
+# con código (html, svg) nunca corre junto a la clave.
+VISIBLES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif",
+            ".webp": "image/webp", ".heic": "image/heic", ".mov": "video/quicktime", ".mp4": "video/mp4",
+            ".m4v": "video/mp4", ".mp3": "audio/mpeg", ".m4a": "audio/mp4"}
+salida = {}  # id -> {"texto"} o {"ruta", "nombre", "peso", "clase"}
+candado_salida = threading.Lock()
+visto = 0.0  # Última vez que un iPhone miró la lista.
+
+
+def poner_en_salida(dato):
+    with candado_salida:
+        salida[secrets.token_urlsafe(9)] = dato
+
+
+def lista_de_salida():
+    with candado_salida:
+        return [{"id": i, **{k: v for k, v in d.items() if k != "ruta"}} for i, d in reversed(salida.items())]
 
 
 # ---------------------------------------------------------------- red
@@ -328,14 +355,73 @@ class Manejador(BaseHTTPRequestHandler):
         return self.client_address[0] == "127.0.0.1" and anfitrion in ("localhost", "127.0.0.1")
 
     def do_GET(self):
+        global visto
         ruta = urlsplit(self.path).path
+        partes = ruta.strip("/").split("/")
         if ruta == "/iphone":
             return self.responder(200, (AQUI / "iphone.html").read_bytes(), "text/html; charset=utf-8")
         if ruta[1:] in PUBLICOS:
             return self.responder(200, (AQUI / ruta[1:]).read_bytes(), PUBLICOS[ruta[1:]])
         if ruta == "/" and self.es_este_pc():
             return self.responder(200, self.pagina_pc(urlsplit(self.path).query == "numero"), "text/html; charset=utf-8")
+        if ruta == "/pc/lista" and self.es_este_pc():
+            return self.responder_lista(mirando=time.monotonic() - visto < 12 if visto else False)
+        if len(partes) == 2 and partes[0] == "lista" and self.clave_buena(partes[1]):
+            visto = time.monotonic()
+            return self.responder_lista()
+        if len(partes) == 3 and partes[0] in ("ver", "bajar") and self.clave_buena(partes[1]):
+            return self.entregar(partes[2], partes[0] == "ver")
         self.responder(404, "No existe")
+
+    @staticmethod
+    def clave_buena(clave):
+        return hmac.compare_digest(clave.encode(), CLAVE.encode())
+
+    def responder_lista(self, **extra):
+        self.responder(200, json.dumps({"cosas": lista_de_salida(), **extra}), "application/json")
+
+    def entregar(self, cual, mostrar):
+        with candado_salida:
+            dato = salida.get(cual)
+        try:
+            archivo = open(dato["ruta"], "rb")
+        except (TypeError, KeyError, OSError):
+            return self.responder(404, "Ya no está en la lista")
+        with archivo:
+            peso = os.fstat(archivo.fileno()).st_size
+            desde, hasta, codigo = 0, peso - 1, 200
+            # Safari pide los videos por partes.
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+            if m and any(m.groups()) and peso:
+                a, b = m.groups()
+                desde = int(a) if a else max(0, peso - int(b))
+                hasta = min(int(b), peso - 1) if a and b else peso - 1
+                if desde > hasta:
+                    return self.responder(416, "Parte inexistente")
+                codigo = 206
+            tipo = VISIBLES.get(Path(dato["nombre"]).suffix.lower())
+            ver = mostrar and tipo
+            self.send_response(codigo)
+            self.send_header("Content-Type", tipo if ver else "application/octet-stream")
+            self.send_header("Content-Length", str(hasta - desde + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            if codigo == 206:
+                self.send_header("Content-Range", f"bytes {desde}-{hasta}/{peso}")
+            self.send_header("Content-Disposition", ("inline" if ver else "attachment")
+                             + "; filename*=UTF-8''" + quote(dato["nombre"], safe=""))
+            self.send_header("Cache-Control", "private, max-age=3600")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            archivo.seek(desde)
+            falta = hasta - desde + 1
+            while falta > 0:
+                datos = archivo.read(min(falta, 1 << 20))
+                if not datos:
+                    self.close_connection = True
+                    break
+                self.wfile.write(datos)
+                falta -= len(datos)
 
     def pagina_pc(self, por_numero):
         import segno
@@ -351,7 +437,9 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             partes = urlsplit(self.path).path.strip("/").split("/")
-            if len(partes) != 2 or not hmac.compare_digest(partes[1].encode(), CLAVE.encode()):
+            if partes[0] == "pc":
+                return self.recibir_del_pc(partes[1:])
+            if len(partes) != 2 or not self.clave_buena(partes[1]):
                 raise ErrorCliente(403, "Clave incorrecta. Vuelve a escanear el código del PC.")
             accion = {"texto": self.recibir_texto, "archivo": self.recibir_archivo,
                       "enviar": self.recibir_atajo}.get(partes[0])
@@ -409,6 +497,33 @@ class Manejador(BaseHTTPRequestHandler):
             falta -= len(datos)
             yield datos
 
+    def recibir_del_pc(self, partes):
+        # La cabecera propia impide que otra página web abierta en este PC use la bandeja.
+        if not self.es_este_pc() or self.headers.get("X-Magicsend") != "1":
+            raise ErrorCliente(403, "Solo desde la página de Magicsend en este PC")
+        if partes == ["texto"]:
+            texto = b"".join(self.bloques(MAX_TEXTO)).decode("utf-8", "replace")
+            if not texto.strip():
+                raise ErrorCliente(400, "Escribe o pega un texto primero")
+            poner_en_salida({"clase": "texto", "texto": texto})
+        elif partes == ["archivo"]:
+            nombre = nombre_seguro(unquote(self.headers.get("X-Nombre", "")))
+            ruta = self.guardar(nombre, self.bloques(MAX_ARCHIVO), SALIDA)
+            clase = VISIBLES.get(ruta.suffix.lower(), "archivo/").split("/")[0]
+            poner_en_salida({"clase": clase, "ruta": ruta, "nombre": nombre, "peso": ruta.stat().st_size})
+        elif len(partes) == 2 and partes[0] == "quitar":
+            list(self.bloques(1000))
+            with candado_salida:
+                dato = salida.pop(partes[1], None)
+            if dato and "ruta" in dato:
+                try:
+                    dato["ruta"].unlink(missing_ok=True)
+                except OSError:
+                    pass  # El iPhone lo está bajando; se borra al volver a abrir Magicsend.
+        else:
+            raise ErrorCliente(404, "No existe")
+        self.responder(200, "Listo")
+
     def recibir_texto(self):
         texto = b"".join(self.bloques(MAX_TEXTO)).decode("utf-8", "replace")
         if not texto.strip():
@@ -416,8 +531,8 @@ class Manejador(BaseHTTPRequestHandler):
         copiar_texto(texto)
         return "Texto copiado en el PC"
 
-    def guardar(self, nombre, bloques):
-        ruta, archivo = crear_sin_pisar(nombre)
+    def guardar(self, nombre, bloques, carpeta=CARPETA):
+        ruta, archivo = crear_sin_pisar(nombre, carpeta)
         try:
             with archivo:
                 for datos in bloques:
@@ -488,4 +603,5 @@ if __name__ == "__main__":
     except OSError:
         sys.exit("Ya está abierto (o el puerto está ocupado).")
     CLAVE = leer_clave()
+    shutil.rmtree(SALIDA, ignore_errors=True)  # Copias que quedaron de la vez anterior.
     servidor.serve_forever()

@@ -35,6 +35,13 @@
   ol { padding-left:22px; margin:12px 0; } li { margin:9px 0; }
   p { margin:0; } .suave { color:var(--suave); font-size:15px; }
   .vuela { position:fixed; left:50%; bottom:26%; width:140px; height:198px; margin-left:-70px; pointer-events:none; background:url(/dorso.webp) center/100% 100%; filter:drop-shadow(0 12px 16px #000b); }
+  h2 { font:400 23px/1 Caprasimo, serif; margin:0; }
+  .cosa { border-top:1px solid var(--linea); padding-top:12px; display:grid; gap:10px; }
+  .cosa img, .cosa video { display:block; width:100%; max-height:42vh; object-fit:contain; border-radius:10px; background:#0001; }
+  .cosa audio { width:100%; }
+  .cosa .contenido { white-space:pre-wrap; overflow-wrap:anywhere; max-height:9.8em; overflow:auto; -webkit-user-select:text; user-select:text; }
+  .cosa a { text-decoration:none; }
+  .pista { color:#d5dccf; font-size:15px; text-align:center; padding:0 12px; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -43,6 +50,10 @@
   <h1>Magicsend</h1>
   <p id="estado" role="status"></p>
   <progress id="barra" max="1" value="0" hidden aria-label="Progreso del envío"></progress>
+  <section id="delpc" hidden>
+    <h2>Del PC</h2>
+    <div id="cosas" style="display:grid;gap:14px"></div>
+  </section>
   <section>
     <input id="fotos" type="file" multiple accept="image/*,image/heic,image/heif,video/*,video/quicktime"><label class="boton" for="fotos">Fotos y videos</label>
     <input id="archivos" type="file" multiple><label class="boton claro" for="archivos">Otros archivos</label>
@@ -63,6 +74,7 @@
     </ol>
     <p class="suave">Para usarlo: copia algo, corre el atajo y pega en el PC con Ctrl+V. La primera vez, toca Permitir.</p>
   </details>
+  <p class="pista" id="pista">¿Del PC al iPhone? Suéltalo en la página de Magicsend del PC y aparece aquí.</p>
 </main>
 <script>
   const $ = id => document.getElementById(id);
@@ -140,17 +152,68 @@
   $('fotos').onchange = e => subir(e.target);
   $('archivos').onchange = e => subir(e.target);
 
-  $('copiar').onclick = () => {
-    // Sin https, Safari solo deja copiar desde un campo de texto seleccionado.
+  // Sin https, Safari solo deja copiar desde un campo de texto seleccionado.
+  function copiar(texto) {
     const t = document.createElement('textarea');
-    t.value = `${location.origin}/enviar/${clave}`;
-    t.readOnly = true; t.style.cssText = 'position:fixed;top:0;opacity:0';
+    t.value = texto; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px';
     document.body.append(t); t.focus(); t.setSelectionRange(0, t.value.length);
     const ok = document.execCommand('copy');
     t.remove();
+    return ok;
+  }
+  $('copiar').onclick = () => {
+    const dir = `${location.origin}/enviar/${clave}`, ok = copiar(dir);
     $('copiar').textContent = ok ? 'Copiada' : 'Mantén presionada la dirección para copiarla';
-    $('direccion').textContent = ok ? '' : t.value;
+    $('direccion').textContent = ok ? '' : dir;
   };
+
+  const peso = b => b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + ' KB' : (b / 1e6).toFixed(b < 1e7 ? 1 : 0).replace('.', ',') + ' MB';
+  function nuevo(etiqueta, datos = {}, clase = '') {
+    const e = Object.assign(document.createElement(etiqueta), datos);
+    if (clase) e.className = clase;
+    return e;
+  }
+  function tarjeta(c) {
+    const d = nuevo('div', {}, 'cosa');
+    d.dataset.id = c.id;
+    if (c.clase === 'texto') {
+      const b = nuevo('button', { textContent: 'Copiar' });
+      b.onclick = () => { b.textContent = copiar(c.texto) ? 'Copiado' : 'Mantén presionado el texto para copiarlo'; setTimeout(() => b.textContent = 'Copiar', 2500); };
+      d.append(nuevo('div', { textContent: c.texto }, 'contenido'), b);
+      return d;
+    }
+    const ver = `/ver/${clave}/${c.id}`;
+    if (c.clase === 'image') {
+      const foto = nuevo('img', { src: ver, alt: c.nombre, loading: 'lazy' });
+      const guia = nuevo('p', { textContent: 'Mantén presionada la foto y toca Guardar en Fotos.' }, 'suave');
+      foto.onerror = () => { foto.remove(); guia.remove(); };
+      d.append(foto, guia);
+    } else if (c.clase === 'video' || c.clase === 'audio') {
+      d.append(nuevo(c.clase, { src: ver, controls: true, playsInline: true, preload: 'metadata' }));
+    }
+    d.append(nuevo('p', { textContent: `${c.nombre} (${peso(c.peso)})`, style: 'overflow-wrap:anywhere' }),
+      nuevo('a', { href: `/bajar/${clave}/${c.id}`, download: c.nombre, textContent: 'Descargar' }, 'boton claro'));
+    return d;
+  }
+  let pidiendo = false, caido = false;
+  async function mirar() {
+    if (!clave || document.hidden || pidiendo) return;
+    pidiendo = true;
+    try {
+      const r = await fetch(`/lista/${clave}`);
+      if (r.ok) {
+        const { cosas } = await r.json(), ya = new Map([...$('cosas').children].map(e => [e.dataset.id, e]));
+        for (const [id, e] of ya) if (!cosas.some(c => c.id === id)) e.remove();
+        // Solo se agrega lo nuevo: así no se corta un video que se está viendo.
+        for (const c of [...cosas].reverse()) if (!ya.has(c.id)) $('cosas').prepend(tarjeta(c));
+        if (caido) { caido = false; decir(''); }
+        $('delpc').hidden = !cosas.length; $('pista').hidden = !!cosas.length;
+      } else if (!ocupado) decir('Clave incorrecta. Vuelve a escanear el código del PC.', 'mal');
+    } catch { caido = true; if (!ocupado) decir('No encuentro el PC. Revisa que esté prendido y en el mismo WiFi.', 'mal'); }
+    pidiendo = false;
+  }
+  mirar(); setInterval(mirar, 4000);
+  document.addEventListener('visibilitychange', mirar);
 </script>
 </body>
 </html>
