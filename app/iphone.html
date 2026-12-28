@@ -165,6 +165,7 @@
         antes += f.size; n++;
       }
       volar();
+      mirar(true);
       decir(n > 1 ? `Listo. Llegaron ${n} archivos` : 'Listo. Ya está en el PC', 'bien');
     } catch (e) { decir((n ? `Llegaron ${n} de ${lista.length}. ` : '') + e.message, 'mal'); }
     entrada.value = '';
@@ -249,14 +250,16 @@
   function renglon(c) {
     const d = nuevo('details', {}, 'fila'), s = nuevo('summary');
     d.dataset.id = c.id;
-    s.append(nuevo('span', { textContent: c.clase === 'texto' ? c.texto.trim().slice(0, 120) : c.nombre }), nuevo('small', { textContent: cuando(c) }));
+    s.append(nuevo('span', { textContent: c.clase === 'texto' ? c.texto.trim().slice(0, 120) : c.nombre }), nuevo('small', { textContent: (c.de === 'iphone' ? 'Enviado, ' : '') + cuando(c) }));
     d.append(s);
     d.ontoggle = () => { if (d.open && d.children.length < 2) d.append(tarjeta(c)); };
     return d;
   }
-  let ultimo = '';
+  let ultimo = '', tituloBase = 'Del PC';
   function pintar(cosas) {
-    const [primera, ...resto] = cosas;
+    // Arriba va lo último que mandó el PC; lo enviado desde aquí queda en el historial.
+    const primera = cosas.find(c => c.de !== 'iphone'), resto = cosas.filter(c => c !== primera);
+    tituloBase = primera ? 'Del PC' : 'Enviado al PC'; $('titulo').textContent = tituloBase;
     if ((primera ? primera.id : '') !== ultimo) {
       ultimo = primera ? primera.id : '';
       $('ultimo').replaceChildren(...(primera ? [tarjeta(primera, true)] : []));
@@ -279,7 +282,7 @@
   function sinConexion(si) {
     caido = si;
     $('delpc').classList.toggle('viejo', si);
-    $('titulo').textContent = si ? 'Del PC, sin conexión' : 'Del PC';
+    $('titulo').textContent = si ? tituloBase + ', sin conexión' : tituloBase;
   }
   // Si Magicsend cambió en el PC, esta página se recarga sola cuando no se está usando.
   // Se intenta una vez por versión, para no quedar recargando sin parar.

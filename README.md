@@ -15,7 +15,7 @@ Pasa texto, enlaces, fotos y archivos entre tu iPhone y tu PC con Windows por la
 2. Arrastra fotos o archivos a la página, pégalos con Ctrl+V o escribe un texto.
 3. En el iPhone abre Magicsend: aparecen arriba, en **Del PC**. Copia el texto, descarga el archivo o mantén presionada la foto para guardarla en Fotos.
 
-El iPhone no avisa solo: hay que abrir Magicsend para ver lo que llegó. Lo último sale completo y lo demás queda en **Historial**, que se guarda en el PC hasta que lo borres, desde el PC o desde el iPhone. El iPhone solo ve lo que pongas en esa página, no lo que copias en el PC.
+El iPhone no avisa solo: hay que abrir Magicsend para ver lo que llegó. Lo último sale completo y lo demás queda en **Historial**, que se guarda en el PC hasta que lo borres, desde el PC o desde el iPhone. Ahí también queda lo que mandas del iPhone al PC. Haz clic en cualquier cosa para verla completa, copiarla o abrirla. Borrar del historial una foto que llegó del iPhone no la borra de Descargas. El iPhone solo ve lo que pongas en esa página, no lo que copias en el PC.
 
 ## Instalar (la forma fácil)
 

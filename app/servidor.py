@@ -16,6 +16,7 @@ import re
 import secrets
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -268,7 +269,11 @@ lotes = {}  # lote de la página -> rutas, para copiar juntas varias fotos
 VISIBLES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif",
             ".webp": "image/webp", ".heic": "image/heic", ".mov": "video/quicktime", ".mp4": "video/mp4",
             ".m4v": "video/mp4", ".mp3": "audio/mpeg", ".m4a": "audio/mp4"}
-salida = {}  # id -> {"texto"} o {"ruta", "nombre", "peso", "clase"}
+# Lo que se puede abrir con un clic en el PC. Los programas y scripts solo se muestran en su carpeta.
+ABRIBLES = {*VISIBLES, ".heif", ".bmp", ".pdf", ".txt", ".csv", ".docx", ".xlsx", ".pptx", ".pages", ".wav", ".aac"}
+# El historial: id -> {"texto"} o {"ruta", "nombre", "peso", "clase"}. Con de="iphone", llegó del iPhone y el
+# archivo es el de Descargas: borrarlo del historial no lo borra de ahí.
+salida = {}
 candado_salida = threading.Lock()
 visto = 0.0  # Última vez que un iPhone miró la lista.
 
@@ -276,7 +281,8 @@ visto = 0.0  # Última vez que un iPhone miró la lista.
 def guardar_historial():
     """Se llama con el candado puesto. Escribe aparte y reemplaza, para no dañarlo si se va la luz."""
     SALIDA.mkdir(parents=True, exist_ok=True)
-    datos = {i: {**d, "ruta": d["ruta"].name} if "ruta" in d else d for i, d in salida.items()}
+    datos = {i: {**d, "ruta": str(d["ruta"]) if d.get("de") == "iphone" else d["ruta"].name} if "ruta" in d else d
+             for i, d in salida.items()}
     nuevo = SALIDA / "historial.json.nuevo"
     nuevo.write_text(json.dumps(datos, ensure_ascii=False), "utf-8")
     nuevo.replace(SALIDA / "historial.json")
@@ -289,7 +295,7 @@ def cargar_historial():
         return
     for i, d in datos.items():
         if "ruta" in d:
-            d["ruta"] = SALIDA / "archivos" / Path(d["ruta"]).name
+            d["ruta"] = Path(d["ruta"]) if d.get("de") == "iphone" else SALIDA / "archivos" / Path(d["ruta"]).name
             if not d["ruta"].is_file():
                 continue
         salida[i] = d
@@ -301,6 +307,18 @@ def poner_en_salida(dato):
         guardar_historial()
 
 
+def anotar_recibido(texto=None, ruta=None):
+    """Deja en el historial lo que llegó del iPhone. Si falla, lo recibido ya está copiado o guardado."""
+    try:
+        if ruta is None:
+            poner_en_salida({"de": "iphone", "clase": "texto", "texto": texto})
+        else:
+            clase = VISIBLES.get(ruta.suffix.lower(), "archivo/").split("/")[0]
+            poner_en_salida({"de": "iphone", "clase": clase, "ruta": ruta, "nombre": ruta.name, "peso": ruta.stat().st_size})
+    except OSError:
+        traceback.print_exc()
+
+
 def borrar_de_salida(cual):
     """Borra una cosa, o todo el historial si cual es «todo»."""
     with candado_salida:
@@ -308,7 +326,7 @@ def borrar_de_salida(cual):
         borrados = [salida.pop(i) for i in ids if i in salida]
         guardar_historial()
     for d in borrados:
-        if "ruta" in d:
+        if "ruta" in d and d.get("de") != "iphone":
             try:
                 d["ruta"].unlink(missing_ok=True)
             except OSError:
@@ -317,7 +335,8 @@ def borrar_de_salida(cual):
 
 def lista_de_salida():
     with candado_salida:
-        return [{"id": i, **{k: v for k, v in d.items() if k != "ruta"}} for i, d in reversed(salida.items())]
+        return [{"id": i, "abrible": "ruta" in d and d["ruta"].suffix.lower() in ABRIBLES,
+                 **{k: v for k, v in d.items() if k != "ruta"}} for i, d in reversed(salida.items())]
 
 
 # ---------------------------------------------------------------- red
@@ -403,6 +422,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(200, self.pagina_pc(urlsplit(self.path).query == "numero"), "text/html; charset=utf-8")
         if ruta == "/pc/lista" and self.es_este_pc():
             return self.responder_lista(version=version("pc.html"), mirando=time.monotonic() - visto < 12 if visto else False)
+        if len(partes) == 3 and partes[0] == "pc" and partes[1] in ("ver", "bajar") and self.es_este_pc():
+            return self.entregar(partes[2], partes[1] == "ver")
         if len(partes) == 2 and partes[0] == "lista" and self.clave_buena(partes[1]):
             visto = time.monotonic()
             return self.responder_lista(version=version("iphone.html"))
@@ -555,6 +576,19 @@ class Manejador(BaseHTTPRequestHandler):
         elif len(partes) == 2 and partes[0] == "quitar":
             list(self.bloques(1000))
             borrar_de_salida(partes[1])
+        elif len(partes) == 2 and partes[0] in ("mostrar", "abrir"):
+            list(self.bloques(1000))
+            with candado_salida:
+                ruta = salida.get(partes[1], {}).get("ruta")
+            if not ruta or not ruta.is_file():
+                raise ErrorCliente(404, "El archivo ya no está en su carpeta")
+            if partes[0] == "abrir" and ruta.suffix.lower() not in ABRIBLES:
+                raise ErrorCliente(403, "Ese tipo de archivo se abre desde su carpeta")
+            if "PASA_MUDO" not in os.environ:
+                if partes[0] == "abrir":
+                    os.startfile(ruta)
+                else:
+                    subprocess.Popen(f'explorer /select,"{ruta}"')
         elif partes == ["cerrar"]:
             threading.Thread(target=servidores[0].shutdown, daemon=True).start()
         else:
@@ -566,6 +600,7 @@ class Manejador(BaseHTTPRequestHandler):
         if not texto.strip():
             raise ErrorCliente(400, "No hay texto para enviar")
         copiar_texto(texto)
+        anotar_recibido(texto)
         return "Texto copiado en el PC"
 
     def guardar(self, nombre, bloques, carpeta=CARPETA):
@@ -590,6 +625,7 @@ class Manejador(BaseHTTPRequestHandler):
                 del lotes[viejo]
             rutas = list(rutas)
         copiar_archivos(rutas)
+        anotar_recibido(ruta=ruta)
         return "Guardado y copiado"
 
     def recibir_atajo(self):
@@ -610,6 +646,7 @@ class Manejador(BaseHTTPRequestHandler):
             if not texto.strip():
                 raise ErrorCliente(400, "No hay texto para enviar")
             copiar_texto(texto)
+            anotar_recibido(texto)
             return "Texto copiado en el PC"
 
         def todo():
@@ -621,7 +658,9 @@ class Manejador(BaseHTTPRequestHandler):
             nombre = nombre_seguro(collapse_rfc2231_value(propuesto))
         else:
             nombre = time.strftime("iPhone %Y-%m-%d %H.%M.%S") + extension_por_contenido(inicio[:16], tipo)
-        copiar_archivos([self.guardar(nombre, todo())])
+        ruta = self.guardar(nombre, todo())
+        copiar_archivos([ruta])
+        anotar_recibido(ruta=ruta)
         return "Guardado y copiado en el PC"
 
 
