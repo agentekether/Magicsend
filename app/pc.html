@@ -37,13 +37,16 @@
   button:disabled { opacity:.5; }
   [hidden] { display:none !important; }
   #estado { margin:0; font-weight:600; } #estado:empty { display:none; } #estado.mal { color:var(--rojo); }
-  #lista { list-style:none; margin:0; padding:0; display:grid; gap:0; max-height:220px; overflow:auto; } #lista:empty { display:none; }
+  #historial { border-top:1px solid #b9a88f; padding-top:12px; }
+  #historial summary { cursor:pointer; font-weight:600; }
+  #borrartodo { min-height:36px; padding:0; background:none; color:var(--rojo); font-size:15px; }
+  #lista { margin:10px 0 6px !important; list-style:none; margin:0; padding:0; display:grid; gap:0; max-height:220px; overflow:auto; } #lista:empty { display:none; }
   #lista li { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; border-top:1px solid #b9a88f; padding:4px 0; }
   #lista li::before { content:none; }
   #lista span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #lista button { min-height:36px; padding:0 8px; background:none; color:var(--rojo); font-size:15px; }
-  details { margin-bottom:8px; }
-  details summary { cursor:pointer; font-weight:600; font-size:19px; margin-bottom:18px; }
+  main > details { margin-bottom:8px; }
+  main > details > summary { cursor:pointer; font-weight:600; font-size:19px; margin-bottom:18px; }
   summary:focus-visible { outline:3px solid var(--oro); outline-offset:4px; border-radius:3px; }
   ol { list-style:none; counter-reset:n; padding:0; margin:0 0 30px; display:grid; gap:16px; }
   ol li { counter-increment:n; display:grid; grid-template-columns:34px 1fr; gap:16px; }
@@ -73,7 +76,11 @@
     <div><input id="archivos" type="file" multiple><label class="soltar" for="archivos"><b>Suelta aquí lo que va al iPhone</b>o haz clic para elegir fotos y archivos</label></div>
     <div class="fila"><textarea id="texto" aria-label="Texto o enlace" placeholder="Escribe o pega un texto"></textarea><button id="enviar">Enviar</button></div>
     <p id="estado" role="status"></p>
-    <ul id="lista" aria-label="Esperando en el iPhone"></ul>
+    <details id="historial" hidden>
+      <summary id="cuantos"></summary>
+      <ul id="lista"></ul>
+      <button id="borrartodo">Borrar todo</button>
+    </details>
   </section>
   <details id="conectar" open>
     <summary>Conectar un iPhone</summary>
@@ -124,10 +131,11 @@
     const firma = d.cosas.map(c => c.id).join();
     if (firma === anterior) return;
     anterior = firma;
+    $('historial').hidden = !d.cosas.length; $('cuantos').textContent = `Historial (${d.cosas.length})`;
     $('lista').replaceChildren(...d.cosas.map(c => {
       const li = document.createElement('li'), s = document.createElement('span'), b = document.createElement('button');
       s.textContent = c.clase === 'texto' ? c.texto.trim().slice(0, 200) : `${c.nombre} (${peso(c.peso)})`;
-      b.textContent = 'Quitar'; b.setAttribute('aria-label', 'Quitar ' + s.textContent);
+      b.textContent = 'Borrar'; b.setAttribute('aria-label', 'Borrar ' + s.textContent);
       b.onclick = async () => { try { await mandar('quitar/' + c.id, ''); decir(''); } catch (e) { decir(e.message, true); } actualizar(); };
       li.append(s, b); return li;
     }));
@@ -155,6 +163,16 @@
     try { await mandar('texto', $('texto').value); $('texto').value = ''; listo(); } catch (e) { decir(e.message, true); }
     actualizar();
   }
+  // Borrar todo pide un segundo clic, porque no se puede deshacer.
+  $('borrartodo').onclick = async e => {
+    const b = e.target;
+    if (!b.dataset.seguro) {
+      b.dataset.seguro = 1; b.textContent = 'Haz clic otra vez para borrar todo';
+      return setTimeout(() => { delete b.dataset.seguro; b.textContent = 'Borrar todo'; }, 3500);
+    }
+    try { await mandar('quitar/todo', ''); decir('Historial borrado'); } catch (x) { decir(x.message, true); }
+    actualizar();
+  };
   $('enviar').onclick = enviarTexto;
   $('texto').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviarTexto(); } };
   $('archivos').onchange = e => subir(e.target.files);

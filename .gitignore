@@ -5,3 +5,4 @@ instalador/salida/
 instalador/paquete/
 web/publico/*.exe
 .wrangler/
+app/historial/

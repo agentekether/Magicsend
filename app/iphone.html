@@ -15,10 +15,10 @@
   html { background:var(--mesa); }
   body::before { content:""; position:fixed; inset:0; z-index:-1; background:url(/pano.jpg) center/cover; }
   body { margin:0; color:var(--tinta); font:17px/1.4 -apple-system, "Segoe UI", sans-serif; overflow-x:hidden; }
-  main { max-width:520px; margin:auto; padding:calc(24px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); display:grid; gap:16px; }
+  main { max-width:520px; margin:auto; padding:calc(24px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
   h1 { font:400 46px/1 Caprasimo, serif; color:#f3e9d8; margin:0; text-align:center; }
   section, details { background:#eee3d2 url(/papel.jpg) center/cover; border-radius:16px; padding:18px; box-shadow:0 1px 1px #000b, 0 10px 22px #000a; }
-  section { display:grid; gap:12px; }
+  section { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
   textarea { width:100%; min-height:112px; resize:vertical; border:1.5px solid var(--linea); border-radius:10px; padding:12px; background:#fffaf1; color:inherit; font:inherit; }
   textarea::placeholder { color:var(--suave); opacity:1; }
   button, .boton { display:block; width:100%; border:0; border-radius:12px; padding:16px; background:var(--rojo); color:#fff; font:inherit; font-weight:650; line-height:1.2; text-align:center; cursor:pointer; }
@@ -36,11 +36,24 @@
   p { margin:0; } .suave { color:var(--suave); font-size:15px; }
   .vuela { position:fixed; left:50%; bottom:26%; width:140px; height:198px; margin-left:-70px; pointer-events:none; background:url(/dorso.webp) center/100% 100%; filter:drop-shadow(0 12px 16px #000b); }
   h2 { font:400 23px/1 Caprasimo, serif; margin:0; }
-  .cosa { border-top:1px solid var(--linea); padding-top:12px; display:grid; gap:10px; }
+  .cosa { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
   .cosa img, .cosa video { display:block; width:100%; max-height:42vh; object-fit:contain; border-radius:10px; background:#0001; }
   .cosa audio { width:100%; }
   .cosa .contenido { white-space:pre-wrap; overflow-wrap:anywhere; max-height:9.8em; overflow:auto; -webkit-user-select:text; user-select:text; }
   .cosa a { text-decoration:none; }
+  .cosa .suave { color:var(--suave); }
+  .cosa .guia { font-weight:600; }
+  .cosa .borrar { background:none; color:var(--rojo); padding:8px; font-size:16px; }
+  #historial { background:none; box-shadow:none; border-radius:0; border-top:1px solid var(--linea); padding:12px 0 0; }
+  #cosas { max-height:46vh; overflow:auto; margin:10px 0 12px; }
+  .fila { background:none; box-shadow:none; border-radius:0; border-top:1px solid var(--linea); padding:0; }
+  .fila summary { display:flex; gap:12px; align-items:baseline; padding:11px 0; font-weight:400; list-style:none; }
+  .fila summary::-webkit-details-marker { display:none; }
+  .fila summary span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fila summary small { color:var(--suave); font-size:14px; white-space:nowrap; }
+  .fila[open] summary span { color:var(--suave); }
+  .fila .cosa { border-top:0; padding:0 0 12px; }
+  .viejo .cosa { opacity:.45; }
   .pista { color:#d5dccf; font-size:15px; text-align:center; padding:0 12px; }
   [hidden] { display:none !important; }
 </style>
@@ -51,8 +64,13 @@
   <p id="estado" role="status"></p>
   <progress id="barra" max="1" value="0" hidden aria-label="Progreso del envío"></progress>
   <section id="delpc" hidden>
-    <h2>Del PC</h2>
-    <div id="cosas" style="display:grid;gap:14px"></div>
+    <h2 id="titulo">Del PC</h2>
+    <div id="ultimo"></div>
+    <details id="historial" hidden>
+      <summary id="cuantos"></summary>
+      <div id="cosas"></div>
+      <button class="claro" id="borrartodo">Borrar todo</button>
+    </details>
   </section>
   <section>
     <input id="fotos" type="file" multiple accept="image/*,image/heic,image/heif,video/*,video/quicktime"><label class="boton" for="fotos">Fotos y videos</label>
@@ -173,47 +191,103 @@
     if (clase) e.className = clase;
     return e;
   }
-  function tarjeta(c) {
+  function cuando(c) {
+    const f = new Date(c.hora), hora = f.toLocaleTimeString('es', { hour: 'numeric', minute: '2-digit', hour12: true });
+    return f.toDateString() === new Date().toDateString() ? hora : f.toLocaleDateString('es', { day: 'numeric', month: 'short' }) + ', ' + hora;
+  }
+  async function borrar(cual) {
+    try {
+      const r = await fetch(`/borrar/${clave}/${cual}`, { method: 'POST', body: '' });
+      if (!r.ok) throw new Error(await r.text());
+      mirar(true);
+    } catch { decir('No se pudo borrar. Revisa la conexión con el PC.', 'mal'); }
+  }
+  function tarjeta(c, conHora) {
     const d = nuevo('div', {}, 'cosa');
-    d.dataset.id = c.id;
+    if (conHora) d.append(nuevo('p', { textContent: 'Llegó: ' + cuando(c) }, 'suave'));
+    const quitar = nuevo('button', { textContent: 'Borrar', onclick: () => borrar(c.id) }, 'borrar');
     if (c.clase === 'texto') {
       const b = nuevo('button', { textContent: 'Copiar' });
       b.onclick = () => { b.textContent = copiar(c.texto) ? 'Copiado' : 'Mantén presionado el texto para copiarlo'; setTimeout(() => b.textContent = 'Copiar', 2500); };
-      d.append(nuevo('div', { textContent: c.texto }, 'contenido'), b);
+      d.append(nuevo('div', { textContent: c.texto }, 'contenido'), b, quitar);
       return d;
     }
     const ver = `/ver/${clave}/${c.id}`;
     if (c.clase === 'image') {
       const foto = nuevo('img', { src: ver, alt: c.nombre, loading: 'lazy' });
-      const guia = nuevo('p', { textContent: 'Mantén presionada la foto y toca Guardar en Fotos.' }, 'suave');
+      const guia = nuevo('p', { textContent: 'Mantén presionada la foto y toca «Guardar en Fotos».' }, 'guia');
       foto.onerror = () => { foto.remove(); guia.remove(); };
-      d.append(foto, guia);
+      d.append(guia, foto);
     } else if (c.clase === 'video' || c.clase === 'audio') {
       d.append(nuevo(c.clase, { src: ver, controls: true, playsInline: true, preload: 'metadata' }));
     }
     d.append(nuevo('p', { textContent: `${c.nombre} (${peso(c.peso)})`, style: 'overflow-wrap:anywhere' }),
-      nuevo('a', { href: `/bajar/${clave}/${c.id}`, download: c.nombre, textContent: 'Descargar' }, 'boton claro'));
+      nuevo('a', { href: `/bajar/${clave}/${c.id}`, download: c.nombre, textContent: 'Descargar' }, 'boton claro'), quitar);
     return d;
   }
-  let pidiendo = false, caido = false;
-  async function mirar() {
-    if (!clave || document.hidden || pidiendo) return;
-    pidiendo = true;
+  // En el historial cada cosa es un renglón; al tocarlo se abre completa.
+  function renglon(c) {
+    const d = nuevo('details', {}, 'fila'), s = nuevo('summary');
+    d.dataset.id = c.id;
+    s.append(nuevo('span', { textContent: c.clase === 'texto' ? c.texto.trim().slice(0, 120) : c.nombre }), nuevo('small', { textContent: cuando(c) }));
+    d.append(s);
+    d.ontoggle = () => { if (d.open && d.children.length < 2) d.append(tarjeta(c)); };
+    return d;
+  }
+  let ultimo = '';
+  function pintar(cosas) {
+    const [primera, ...resto] = cosas;
+    if ((primera ? primera.id : '') !== ultimo) {
+      ultimo = primera ? primera.id : '';
+      $('ultimo').replaceChildren(...(primera ? [tarjeta(primera, true)] : []));
+    }
+    // Se reusan los renglones que ya están: así no se cierra lo que se está viendo.
+    const ya = new Map([...$('cosas').children].map(e => [e.dataset.id, e]));
+    if ([...ya.keys()].join() !== resto.map(c => c.id).join()) $('cosas').replaceChildren(...resto.map(c => ya.get(c.id) || renglon(c)));
+    $('cuantos').textContent = `Historial (${resto.length})`;
+    $('historial').hidden = !resto.length;
+    $('delpc').hidden = !cosas.length; $('pista').hidden = !!cosas.length;
+  }
+  // Borrar todo pide un segundo toque, porque no se puede deshacer.
+  $('borrartodo').onclick = e => {
+    const b = e.target;
+    if (b.dataset.seguro) { delete b.dataset.seguro; b.textContent = 'Borrar todo'; return borrar('todo'); }
+    b.dataset.seguro = 1; b.textContent = 'Toca otra vez para borrar todo';
+    setTimeout(() => { delete b.dataset.seguro; b.textContent = 'Borrar todo'; }, 3500);
+  };
+  let consulta = null, caido = false;
+  function sinConexion(si) {
+    caido = si;
+    $('delpc').classList.toggle('viejo', si);
+    $('titulo').textContent = si ? 'Del PC, sin conexión' : 'Del PC';
+  }
+  async function mirar(yaMismo) {
+    if (!clave || document.hidden) return;
+    if (consulta) { if (yaMismo !== true) return; consulta.abort(); }
+    // Si el iPhone duerme la app a mitad de una consulta, esa consulta puede no terminar nunca:
+    // por eso tiene límite de tiempo y se empieza otra al volver.
+    const esta = consulta = new AbortController();
+    const limite = setTimeout(() => esta.abort(), 6000);
     try {
-      const r = await fetch(`/lista/${clave}`);
+      const r = await fetch(`/lista/${clave}`, { signal: esta.signal, cache: 'no-store' });
       if (r.ok) {
-        const { cosas } = await r.json(), ya = new Map([...$('cosas').children].map(e => [e.dataset.id, e]));
-        for (const [id, e] of ya) if (!cosas.some(c => c.id === id)) e.remove();
-        // Solo se agrega lo nuevo: así no se corta un video que se está viendo.
-        for (const c of [...cosas].reverse()) if (!ya.has(c.id)) $('cosas').prepend(tarjeta(c));
-        if (caido) { caido = false; decir(''); }
-        $('delpc').hidden = !cosas.length; $('pista').hidden = !!cosas.length;
+        const { cosas } = await r.json();
+        if (consulta !== esta) return;
+        pintar(cosas);
+        if (caido) { sinConexion(false); decir(''); }
       } else if (!ocupado) decir('Clave incorrecta. Vuelve a escanear el código del PC.', 'mal');
-    } catch { caido = true; if (!ocupado) decir('No encuentro el PC. Revisa que esté prendido y en el mismo WiFi.', 'mal'); }
-    pidiendo = false;
+    } catch {
+      if (consulta !== esta) return;
+      sinConexion(true);
+      if (!ocupado) decir('No encuentro el PC. Revisa que esté prendido y en el mismo WiFi.', 'mal');
+    } finally {
+      clearTimeout(limite);
+      if (consulta === esta) consulta = null;
+    }
   }
   mirar(); setInterval(mirar, 4000);
-  document.addEventListener('visibilitychange', mirar);
+  for (const e of ['pageshow', 'focus', 'online']) addEventListener(e, () => mirar(true));
+  document.addEventListener('visibilitychange', () => mirar(true));
 </script>
 </body>
 </html>

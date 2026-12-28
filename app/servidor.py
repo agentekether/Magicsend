@@ -13,11 +13,9 @@ import os
 import plistlib
 import re
 import secrets
-import shutil
 import socket
 import struct
 import sys
-import tempfile
 import threading
 import time
 import traceback
@@ -34,7 +32,7 @@ sys.path.insert(0, str(AQUI / "vendor"))
 PUERTO = int(os.environ.get("PASA_PUERTO", "8765"))
 ESCUCHA = os.environ.get("PASA_ESCUCHA", "0.0.0.0")
 CARPETA = Path(os.environ.get("PASA_CARPETA", Path.home() / "Downloads" / "Desde iPhone"))
-SALIDA = Path(os.environ.get("PASA_SALIDA", Path(tempfile.gettempdir()) / "Magicsend para el iPhone"))
+SALIDA = Path(os.environ.get("PASA_SALIDA", AQUI / "historial"))
 ARCHIVO_CLAVE = AQUI / "clave.txt"
 MAX_TEXTO = 5 * 1024 * 1024
 MAX_ARCHIVO = 8 * 1024 ** 3
@@ -274,9 +272,46 @@ candado_salida = threading.Lock()
 visto = 0.0  # Última vez que un iPhone miró la lista.
 
 
+def guardar_historial():
+    """Se llama con el candado puesto. Escribe aparte y reemplaza, para no dañarlo si se va la luz."""
+    SALIDA.mkdir(parents=True, exist_ok=True)
+    datos = {i: {**d, "ruta": d["ruta"].name} if "ruta" in d else d for i, d in salida.items()}
+    nuevo = SALIDA / "historial.json.nuevo"
+    nuevo.write_text(json.dumps(datos, ensure_ascii=False), "utf-8")
+    nuevo.replace(SALIDA / "historial.json")
+
+
+def cargar_historial():
+    try:
+        datos = json.loads((SALIDA / "historial.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return
+    for i, d in datos.items():
+        if "ruta" in d:
+            d["ruta"] = SALIDA / "archivos" / Path(d["ruta"]).name
+            if not d["ruta"].is_file():
+                continue
+        salida[i] = d
+
+
 def poner_en_salida(dato):
     with candado_salida:
-        salida[secrets.token_urlsafe(9)] = dato
+        salida[secrets.token_urlsafe(9)] = {**dato, "hora": int(time.time() * 1000)}
+        guardar_historial()
+
+
+def borrar_de_salida(cual):
+    """Borra una cosa, o todo el historial si cual es «todo»."""
+    with candado_salida:
+        ids = list(salida) if cual == "todo" else [cual]
+        borrados = [salida.pop(i) for i in ids if i in salida]
+        guardar_historial()
+    for d in borrados:
+        if "ruta" in d:
+            try:
+                d["ruta"].unlink(missing_ok=True)
+            except OSError:
+                pass  # El iPhone lo está bajando en este momento.
 
 
 def lista_de_salida():
@@ -440,6 +475,10 @@ class Manejador(BaseHTTPRequestHandler):
             partes = urlsplit(self.path).path.strip("/").split("/")
             if partes[0] == "pc":
                 return self.recibir_del_pc(partes[1:])
+            if len(partes) == 3 and partes[0] == "borrar" and self.clave_buena(partes[1]):
+                list(self.bloques(1000))
+                borrar_de_salida(partes[2])
+                return self.responder(200, "Borrado")
             if len(partes) != 2 or not self.clave_buena(partes[1]):
                 raise ErrorCliente(403, "Clave incorrecta. Vuelve a escanear el código del PC.")
             accion = {"texto": self.recibir_texto, "archivo": self.recibir_archivo,
@@ -509,18 +548,12 @@ class Manejador(BaseHTTPRequestHandler):
             poner_en_salida({"clase": "texto", "texto": texto})
         elif partes == ["archivo"]:
             nombre = nombre_seguro(unquote(self.headers.get("X-Nombre", "")))
-            ruta = self.guardar(nombre, self.bloques(MAX_ARCHIVO), SALIDA)
+            ruta = self.guardar(nombre, self.bloques(MAX_ARCHIVO), SALIDA / "archivos")
             clase = VISIBLES.get(ruta.suffix.lower(), "archivo/").split("/")[0]
             poner_en_salida({"clase": clase, "ruta": ruta, "nombre": nombre, "peso": ruta.stat().st_size})
         elif len(partes) == 2 and partes[0] == "quitar":
             list(self.bloques(1000))
-            with candado_salida:
-                dato = salida.pop(partes[1], None)
-            if dato and "ruta" in dato:
-                try:
-                    dato["ruta"].unlink(missing_ok=True)
-                except OSError:
-                    pass  # El iPhone lo está bajando; se borra al volver a abrir Magicsend.
+            borrar_de_salida(partes[1])
         elif partes == ["cerrar"]:
             threading.Thread(target=self.server.shutdown, daemon=True).start()
         else:
@@ -606,5 +639,5 @@ if __name__ == "__main__":
     except OSError:
         sys.exit("Ya está abierto (o el puerto está ocupado).")
     CLAVE = leer_clave()
-    shutil.rmtree(SALIDA, ignore_errors=True)  # Copias que quedaron de la vez anterior.
+    cargar_historial()
     servidor.serve_forever()

@@ -32,6 +32,6 @@ for lic in (base / "Lib" / "site-packages").glob("[Pp]illow-*/licenses/LICENSE")
     shutil.copy2(lic, motor / "Lib" / "PIL" / "LICENSE")
 # Con este archivo, el Python incluido ignora cualquier otro Python del PC.
 (motor / f"{version}._pth").write_text("Lib\nDLLs\n", "ascii")
-shutil.copytree(RAIZ / "app", destino / "app", ignore=shutil.ignore_patterns("__pycache__", "clave.txt"))
+shutil.copytree(RAIZ / "app", destino / "app", ignore=shutil.ignore_patterns("__pycache__", "clave.txt", "historial"))
 shutil.copy2(RAIZ / "LICENSE", destino)
 print(sum(f.stat().st_size for f in destino.rglob("*") if f.is_file()) // 1000, "KB")

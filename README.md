@@ -15,7 +15,7 @@ Pasa texto, enlaces, fotos y archivos entre tu iPhone y tu PC con Windows por la
 2. Arrastra fotos o archivos a la página, pégalos con Ctrl+V o escribe un texto.
 3. En el iPhone abre Magicsend: aparecen arriba, en **Del PC**. Copia el texto, descarga el archivo o mantén presionada la foto para guardarla en Fotos.
 
-El iPhone no avisa solo: hay que abrir Magicsend para ver lo que llegó. Lo que pones ahí se queda en la lista hasta que lo quites o reinicies el programa. El iPhone solo ve lo que pongas en esa página, no lo que copias en el PC.
+El iPhone no avisa solo: hay que abrir Magicsend para ver lo que llegó. Lo último sale completo y lo demás queda en **Historial**, que se guarda en el PC hasta que lo borres, desde el PC o desde el iPhone. El iPhone solo ve lo que pongas en esa página, no lo que copias en el PC.
 
 ## Instalar (la forma fácil)
 
@@ -67,7 +67,7 @@ Para copiar en el iPhone y pegar en el PC sin abrir la página, sigue los pasos 
 
 ## Seguridad
 
-- Cada PC crea su propia clave la primera vez, en `app\clave.txt`. No compartas ese archivo ni tu código QR: con ellos, alguien en tu red puede enviarte cosas y ver lo que tengas en la lista para el iPhone.
+- Cada PC crea su propia clave la primera vez, en `app\clave.txt`, y el historial queda en `app\historial`. No compartas ese archivo ni tu código QR: con ellos, alguien en tu red puede enviarte cosas y ver lo que tengas en la lista para el iPhone.
 - El envío va sin cifrar dentro de la red. Úsalo en tu casa o con tu punto de acceso, no en WiFi público.
 - Para cambiar la clave: cierra el programa, borra `app\clave.txt`, ábrelo y escanea el código nuevo.
 - Para cerrarlo: termina `python.exe` en el Administrador de tareas o reinicia el PC.
