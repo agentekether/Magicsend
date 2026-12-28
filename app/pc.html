@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="/icono.png">
+<link rel="icon" href="/icono-192.png">
+<link rel="manifest" href="/app.webmanifest">
+<meta name="theme-color" content="#02120a">
 <title>Magicsend</title>
 <style>
   @font-face { font-family:Caprasimo; src:url(/letra.woff2) format("woff2"); }
@@ -32,12 +34,14 @@
   textarea::placeholder { color:#655a4e; opacity:1; }
   button { border:0; border-radius:9px; background:var(--rojo); color:#fff; font:inherit; font-weight:600; padding:0 20px; min-height:48px; cursor:pointer; }
   button:disabled { opacity:.5; }
+  [hidden] { display:none !important; }
   #estado { margin:0; font-weight:600; } #estado:empty { display:none; } #estado.mal { color:var(--rojo); }
   #lista { list-style:none; margin:0; padding:0; display:grid; gap:0; max-height:220px; overflow:auto; } #lista:empty { display:none; }
   #lista li { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; border-top:1px solid #b9a88f; padding:4px 0; }
   #lista li::before { content:none; }
   #lista span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #lista button { min-height:36px; padding:0 8px; background:none; color:var(--rojo); font-size:15px; }
+  details { margin-bottom:8px; }
   details summary { cursor:pointer; font-weight:600; font-size:19px; margin-bottom:18px; }
   summary:focus-visible { outline:3px solid var(--oro); outline-offset:4px; border-radius:3px; }
   ol { list-style:none; counter-reset:n; padding:0; margin:0 0 30px; display:grid; gap:16px; }
@@ -79,6 +83,15 @@
   </ol>
   <p class="nota">{{OTRO}}</p>
   <p class="nota">Las fotos y archivos llegan a Descargas, en la carpeta «Desde iPhone». No compartas este código: con él, alguien en tu WiFi puede enviar cosas a este PC y ver lo que pongas aquí para el iPhone.</p>
+  </details>
+  <details id="tener">
+    <summary>Poner Magicsend en el escritorio y la barra de tareas</summary>
+    <p id="yaesapp" hidden>Ya está instalado. Para dejarlo abajo, haz clic derecho en su ícono de la barra de tareas y elige <b>Anclar a la barra de tareas</b>.</p>
+    <ol id="pasosapp">
+      <li><span id="conboton" hidden><button id="instalar">Instalar Magicsend</button></span><span id="sinboton">Abre esta página en Chrome, Edge o Brave. En el menú del navegador busca <b>Instalar página como aplicación</b>.</span></li>
+      <li><span>Magicsend se abre en su propia ventana y queda en el escritorio.</span></li>
+      <li><span>Haz clic derecho en su ícono de la barra de tareas, abajo, y elige <b>Anclar a la barra de tareas</b> (<b>Pin to taskbar</b>).</span></li>
+    </ol>
   </details>
 </main>
 <script>
@@ -156,6 +169,18 @@
     if (e.clipboardData.files.length) { e.preventDefault(); subir(e.clipboardData.files); }
     else if (e.target !== $('texto')) { e.preventDefault(); $('texto').value = e.clipboardData.getData('text'); $('texto').focus(); }
   });
+  // El navegador avisa cuando deja instalar la página como app.
+  let instalador;
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); instalador = e;
+    $('conboton').hidden = false; $('sinboton').hidden = true;
+  });
+  $('instalar').onclick = async () => {
+    if (!instalador) return;
+    instalador.prompt(); await instalador.userChoice;
+    instalador = null; $('conboton').hidden = true; $('sinboton').hidden = false;
+  };
+  if (matchMedia('(display-mode:standalone)').matches) { $('yaesapp').hidden = false; $('pasosapp').hidden = true; }
   actualizar(); setInterval(actualizar, 3000);
 </script>
 </body>

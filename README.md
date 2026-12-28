@@ -11,7 +11,7 @@ Pasa texto, enlaces, fotos y archivos entre tu iPhone y tu PC con Windows por la
 
 ## Del PC al iPhone
 
-1. En el PC abre `http://localhost:8765` o dale doble clic a `Abrir.vbs`.
+1. En el PC abre Magicsend desde su ícono, o entra a `http://localhost:8765`.
 2. Arrastra fotos o archivos a la página, pégalos con Ctrl+V o escribe un texto.
 3. En el iPhone abre Magicsend: aparecen arriba, en **Del PC**. Copia el texto, descarga el archivo o mantén presionada la foto para guardarla en Fotos.
 
@@ -20,11 +20,27 @@ El iPhone no avisa solo: hay que abrir Magicsend para ver lo que llegó. Lo que 
 ## Instalar en el PC
 
 1. Instala [Python](https://www.python.org/downloads/) 3.10 o más nuevo.
-2. Aquí en GitHub toca **Code** y luego **Download ZIP**. Descomprime la carpeta donde la vayas a dejar.
-3. Doble clic en `Abrir.vbs`. Se abre una página con un código QR.
-4. Si Windows pregunta si permites el acceso a la red, acepta. Si tu WiFi aparece como red pública, marca también esa opción.
+2. Aquí en GitHub toca **Code** y luego **Download ZIP**.
+3. Descomprime el ZIP y deja la carpeta en un lugar fijo, por ejemplo en Documentos. Si la mueves después, deja de abrirse sola.
+4. Dentro de la carpeta, doble clic en `Abrir.vbs`. Se abre Magicsend en tu navegador.
+5. Si Windows pregunta si permites el acceso a la red, acepta. Si tu WiFi aparece como red pública, marca también esa opción.
 
 Opcional: para pegar fotos dentro de chats y editores, abre una terminal y corre `python -m pip install pillow`. Sin eso, las fotos se pegan como archivo.
+
+## Ponerlo en el escritorio y en la barra de tareas
+
+1. Abre `http://localhost:8765` en Chrome, Edge o Brave.
+2. Toca **Poner Magicsend en el escritorio y la barra de tareas** y luego **Instalar Magicsend**. Si no ves el botón, abre el menú del navegador y busca **Instalar página como aplicación**. Según el navegador, está dentro de **Guardar y compartir** o de **Aplicaciones**.
+3. Magicsend se abre en su propia ventana, como una app.
+4. Con esa ventana abierta, haz clic derecho en su ícono de la barra de tareas y elige **Anclar a la barra de tareas** (en inglés, **Pin to taskbar**). No es lo mismo que **Anclar a Inicio**, que lo pone en el menú.
+
+Si al abrirlo dice que no se puede conectar, el programa está apagado: dale doble clic a `Abrir.vbs`. Para que eso no pase, sigue los pasos de abajo.
+
+## Que se abra solo con Windows
+
+1. Clic derecho en `Abrir.vbs` y crea un acceso directo.
+2. Clic derecho en el acceso directo, **Propiedades**. Al final de **Destino** agrega un espacio y `/silencio`.
+3. Presiona Windows + R, escribe `shell:startup` y mueve ahí el acceso directo.
 
 ## Conectar el iPhone
 
@@ -33,12 +49,6 @@ Opcional: para pegar fotos dentro de chats y editores, abre una terminal y corre
 3. En Safari toca **Compartir** y luego **Agregar a inicio**.
 
 Para copiar en el iPhone y pegar en el PC sin abrir la página, sigue los pasos de **Crear el atajo**, dentro de esa misma página.
-
-## Que se abra solo con Windows
-
-1. Clic derecho en `Abrir.vbs` y crea un acceso directo.
-2. Clic derecho en el acceso directo, **Propiedades**. Al final de **Destino** agrega un espacio y `/silencio`.
-3. Presiona Windows + R, escribe `shell:startup` y mueve ahí el acceso directo.
 
 ## Si algo falla
 

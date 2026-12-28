@@ -257,7 +257,8 @@ def extension_por_contenido(inicio, tipo):
 
 
 PUBLICOS = {"icono.png": "image/png", "letra.woff2": "font/woff2", "mesa.jpg": "image/jpeg",
-            "papel.jpg": "image/jpeg", "pano.jpg": "image/jpeg", "dorso.webp": "image/webp"}
+            "papel.jpg": "image/jpeg", "pano.jpg": "image/jpeg", "dorso.webp": "image/webp", "icono-192.png": "image/png",
+            "icono-512.png": "image/png", "app.webmanifest": "application/manifest+json"}
 lotes = {}  # lote de la página -> rutas, para copiar juntas varias fotos
 
 
