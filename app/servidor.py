@@ -485,13 +485,15 @@ class Manejador(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Las rutas llevan la clave: no se escriben en ningún lado.
 
-    def responder(self, codigo, cuerpo, tipo="text/plain; charset=utf-8"):
+    def responder(self, codigo, cuerpo, tipo="text/plain; charset=utf-8", guardar=False, abierto=False):
         if isinstance(cuerpo, str):
             cuerpo = cuerpo.encode()
         self.send_response(codigo)
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Length", str(len(cuerpo)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "private, max-age=31536000" if guardar else "no-store")
+        if abierto:
+            self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
@@ -511,20 +513,24 @@ class Manejador(BaseHTTPRequestHandler):
         partes = ruta.strip("/").split("/")
         if ruta == "/iphone":
             llego = llego or self.client_address[0] not in ("127.0.0.1", "::1")
-            return self.responder(200, (AQUI / "iphone.html").read_text("utf-8").replace("{{NOMBRE}}", nombre_en_red()).replace("{{VERSION}}", version("iphone.html")), "text/html; charset=utf-8")
+            return self.responder(200, (AQUI / "iphone.html").read_text("utf-8").replace("{{NOMBRE}}", nombre_en_red())
+                                  .replace("{{IP}}", ip_de_la_casa()).replace("{{SOY}}", quien_soy()).replace("{{VERSION}}", version("iphone.html")),
+                                  "text/html; charset=utf-8", guardar=True)  # Guardada, el iPhone la muestra aunque no alcance al PC.
         if ruta[1:] in PUBLICOS:
-            return self.responder(200, (AQUI / ruta[1:]).read_bytes(), PUBLICOS[ruta[1:]])
+            return self.responder(200, (AQUI / ruta[1:]).read_bytes(), PUBLICOS[ruta[1:]], guardar=True)
+        if ruta == "/soy/" + quien_soy():
+            return self.responder(200, "si", abierto=True)
         if ruta == "/" and self.es_este_pc():
             return self.responder(200, self.pagina_pc(urlsplit(self.path).query == "nombre"), "text/html; charset=utf-8")
         if ruta == "/pc/lista" and self.es_este_pc():
             return self.responder_lista(version=version("pc.html"), mirando=time.monotonic() - visto < 12 if visto else False,
-                                        llego=llego, permiso=permiso_de_red())
+                                        llego=llego, permiso=permiso_de_red(), ip=ip_de_la_casa())
         if len(partes) == 3 and partes[0] == "pc" and partes[1] in ("ver", "bajar") and self.es_este_pc():
             return self.entregar(partes[2], partes[1] == "ver")
         if len(partes) == 2 and partes[0] == "lista" and self.clave_buena(partes[1]):
             visto = time.monotonic()
             llego = llego or self.client_address[0] not in ("127.0.0.1", "::1")
-            return self.responder_lista(version=version("iphone.html"))
+            return self.responder_lista(version=version("iphone.html"), ip=ip_de_la_casa())
         if len(partes) == 3 and partes[0] in ("ver", "bajar") and self.clave_buena(partes[1]):
             return self.entregar(partes[2], partes[0] == "ver")
         self.responder(404, "No existe")
@@ -587,7 +593,7 @@ class Manejador(BaseHTTPRequestHandler):
         base = f"http://{equipo}:{PUERTO}"
         # Corrección Q (25 %): el código se lee aunque la estrella tape el centro.
         svg = dibujar_qr(segno.make(f"{base}/iphone#{CLAVE}", error="q", micro=False).matrix)
-        return (AQUI / "pc.html").read_text("utf-8").replace("{{NUMERO}}", (AQUI / "version.txt").read_text("ascii").strip()).replace("{{VERSION}}", version("pc.html")).replace("{{QR}}", svg).replace("{{ESTRELLA}}", ESTRELLA).replace("{{OTRO}}", (
+        return (AQUI / "pc.html").read_text("utf-8").replace("{{NUMERO}}", (AQUI / "version.txt").read_text("ascii").strip()).replace("{{VERSION}}", version("pc.html")).replace("{{IP}}", ip_de_la_casa()).replace("{{QR}}", svg).replace("{{ESTRELLA}}", ESTRELLA).replace("{{OTRO}}", (
             '<a href="/">Volver al código normal</a>' if por_nombre else
             '¿No abre en el iPhone? <a href="/?nombre">Prueba con el otro código</a>'))
 
@@ -765,6 +771,11 @@ class Manejador(BaseHTTPRequestHandler):
         copiar_archivos([ruta])
         anotar_recibido(ruta=ruta)
         return "Guardado y copiado en el PC"
+
+
+def quien_soy():
+    """Con esto el iPhone reconoce a su PC cuando lo busca en la red, sin decirle la clave a nadie más."""
+    return hashlib.sha256(b"magicsend " + CLAVE.encode()).hexdigest()[:24]
 
 
 def nombre_en_red():

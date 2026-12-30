@@ -207,6 +207,8 @@
     try { d = await (await fetch('/pc/lista')).json(); } catch { return; }
     if (d.mirando && !mirando) { try { localStorage.conectado = 1; } catch {} }
     mirando = d.mirando;
+    // Si cambió la dirección de este PC, la carta que se ve ya no sirve: se carga la nueva.
+    if (d.ip && d.ip !== '127.0.0.1' && d.ip !== '{{IP}}' && !ocupado && !$('texto').value) return location.reload();
     ponerAlDia(d.version); revisarEntrada(d);
     const firma = d.cosas.map(c => c.id).join();
     if (firma === anterior) return;

@@ -289,7 +289,8 @@
   function ponerAlDia(nueva) {
     if (!nueva || nueva === '{{VERSION}}' || ocupado || $('texto').value || document.querySelector('.grande') || [...document.querySelectorAll('video, audio')].some(v => !v.paused)) return;
     try { if (sessionStorage.version === nueva) return; sessionStorage.version = nueva; } catch { return; }
-    location.reload();
+    // La página queda guardada en el iPhone: primero se trae la nueva.
+    fetch(location.pathname, { cache: 'reload' }).then(() => location.reload()).catch(() => {});
   }
   async function mirar(yaMismo) {
     if (!clave || document.hidden) return;
@@ -301,27 +302,61 @@
     try {
       const r = await fetch(`/lista/${clave}`, { signal: esta.signal, cache: 'no-store' });
       if (r.ok) {
-        const { cosas, version } = await r.json();
+        const { cosas, version, ip } = await r.json();
         if (consulta !== esta) return;
         pintar(cosas);
         if (caido) { sinConexion(false); decir(''); }
+        if (ip && ip !== '127.0.0.1') { direccion = ip; try { localStorage.direccion = ip; } catch {} }
         ponerAlDia(version);
-      } else if (!ocupado) decir('Clave incorrecta. Vuelve a escanear el código del PC.', 'mal');
+      } else { if (!ocupado) decir('Clave incorrecta. Vuelve a escanear el código del PC.', 'mal'); caido = true; buscarPC(); }
     } catch {
       if (consulta !== esta) return;
       sinConexion(true);
-      if (!ocupado) decir('No encuentro el PC. Revisa que esté prendido y en el mismo WiFi. Si sigue igual, escanea otra vez la carta.', 'mal');
+      if (!ocupado && !$('estado').onclick) decir('Buscando el PC… Revisa que esté prendido y en el mismo WiFi. Si sigue igual, escanea otra vez la carta.', 'mal');
+      buscarPC();
     } finally {
       clearTimeout(limite);
       if (consulta === esta) consulta = null;
     }
   }
-  // La carta trae el número del PC, que cambia de una red a otra. Si el nombre abre aquí, se usa el nombre.
-  if (clave && !navigator.standalone && /^[\d.]+$/.test(location.hostname) && location.hostname !== '127.0.0.1') {
-    const base = 'http://{{NOMBRE}}:' + location.port, prueba = new Image(), desde = Date.now();
-    prueba.onload = () => { if (Date.now() - desde < 5000 && !ocupado && !$('texto').value) location.replace(base + '/iphone#' + clave); };
-    prueba.src = base + '/icono-192.png?' + desde;
+  // La dirección del PC cambia cuando el router reparte de nuevo o al pasar a otra red.
+  // Cada PC contesta solo a su propia seña, así que se puede buscar sin mandarle la clave a otro aparato.
+  const puerto = location.port || '80';
+  let direccion = '{{IP}}', buscando = false, ultimaBusqueda = 0;
+  try { direccion = localStorage.direccion || direccion; } catch {}
+  async function probar(equipo, espera) {
+    const corte = new AbortController(), t = setTimeout(() => corte.abort(), espera);
+    try { return (await fetch(`http://${equipo}:${puerto}/soy/{{SOY}}`, { signal: corte.signal, cache: 'no-store', referrerPolicy: 'no-referrer' })).ok; }
+    catch { return false; } finally { clearTimeout(t); }
   }
+  function irAlPC(equipo) {
+    const ir = () => location.replace(`http://${equipo}:${puerto}/iphone#${clave}`);
+    if (!ocupado && !$('texto').value) return ir();
+    decir('Encontré el PC. Toca aquí para seguir', 'bien'); $('estado').onclick = ir;
+  }
+  async function buscarPC() {
+    if (buscando || ocupado || document.hidden || Date.now() - ultimaBusqueda < 6000) return;
+    buscando = true;
+    try {
+      const aqui = location.hostname, fijos = [...new Set(['{{NOMBRE}}', direccion, '{{IP}}'])].filter(e => e !== aqui);
+      const bien = await Promise.all(fijos.map(e => probar(e, 3000)));
+      let hallado = fijos[bien.indexOf(true)];
+      if (!hallado) {
+        // Se recorre la red de la casa. Las 172.20.10 son las del punto de acceso del iPhone.
+        const redes = [...new Set([direccion, '{{IP}}', aqui].filter(e => /^(10|192\.168|172\.\d+)\.[\d.]+$/.test(e)).map(e => e.replace(/\d+$/, '')))];
+        const todas = redes.flatMap(red => Array.from({ length: red === '172.20.10.' ? 14 : 254 }, (_, n) => red + (n + 1)));
+        if (!redes.includes('172.20.10.')) for (let n = 2; n < 15; n++) todas.push('172.20.10.' + n);
+        for (let n = 0; n < todas.length && !hallado && caido && !document.hidden; n += 32) {
+          const grupo = [...fijos, ...todas.slice(n, n + 32)], r = await Promise.all(grupo.map(e => probar(e, 1500)));
+          hallado = grupo[r.indexOf(true)];
+        }
+      }
+      if (hallado && hallado !== aqui && caido) irAlPC(hallado);
+    } finally { buscando = false; ultimaBusqueda = Date.now(); }
+  }
+  // La carta abre con el número. Si el nombre del PC sirve en esta red, se usa el nombre, que no cambia.
+  if (clave && !navigator.standalone && /^[\d.]+$/.test(location.hostname) && location.hostname !== '127.0.0.1')
+    probar('{{NOMBRE}}', 5000).then(si => { if (si && !ocupado && !$('texto').value) irAlPC('{{NOMBRE}}'); });
   mirar(); setInterval(mirar, 4000);
   for (const e of ['pageshow', 'focus', 'online']) addEventListener(e, () => mirar(true));
   document.addEventListener('visibilitychange', () => mirar(true));
