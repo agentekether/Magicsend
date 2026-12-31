@@ -57,6 +57,7 @@
   .grande img { width:100%; height:100%; object-fit:contain; -webkit-touch-callout:default; }
   .cosa [hidden] { display:none !important; }
   .viejo .cosa { opacity:.45; }
+  .direccion { display:block; overflow-wrap:anywhere; user-select:all; -webkit-user-select:all; }
   .pista { color:#d5dccf; font-size:15px; text-align:center; padding:0 12px; }
   [hidden] { display:none !important; }
 </style>
@@ -77,16 +78,30 @@
   </section>
   <section>
     <input id="fotos" type="file" multiple accept="image/*,image/heic,image/heif,video/*,video/quicktime"><label class="boton" for="fotos">Fotos y videos</label>
-    <input id="archivos" type="file" multiple><label class="boton claro" for="archivos">Otros archivos</label>
+    <input id="archivos" type="file" multiple><label class="boton claro" for="archivos">Audios y otros archivos</label>
   </section>
   <section>
     <textarea id="texto" aria-label="Texto o enlace" placeholder="Pega aquí un texto o enlace"></textarea>
     <button id="enviar">Enviar texto</button>
   </section>
   <details>
-    <summary>Crear el atajo para no abrir esta página</summary>
+    <summary>Enviar desde el botón Compartir</summary>
+    <p class="suave">Sirve para audios, fotos y archivos desde otras apps. Se hace una sola vez.</p>
     <ol>
-      <li>Toca este botón:<br><button id="copiar" class="claro" style="margin-top:8px">Copiar dirección</button><span id="direccion" style="display:block;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all"></span></li>
+      <li>Toca este botón:<br><button class="claro copiar" style="margin-top:8px">Copiar dirección</button><span class="direccion"></span></li>
+      <li>Abre la app <b>Atajos</b> y toca <b>+</b>.</li>
+      <li>Busca la acción <b>Obtener contenido de URL</b>, agrégala y pega la dirección en <b>URL</b>.</li>
+      <li>Toca la flecha de esa acción. En <b>Método</b> elige <b>POST</b>.</li>
+      <li>En el cuerpo de la solicitud elige <b>Archivo</b>. Toca el campo <b>Archivo</b> y elige <b>Entrada del atajo</b>.</li>
+      <li>Toca la <b>ⓘ</b> y prende <b>Mostrar en la hoja de compartir</b>.</li>
+      <li>Ponle de nombre <b>Enviar al PC</b> y toca <b>Listo</b>.</li>
+    </ol>
+    <p class="suave">Para usarlo: en el audio toca <b>Compartir</b>, baja y toca <b>Enviar al PC</b>. Mándalos de a uno. La primera vez, toca Permitir.</p>
+  </details>
+  <details>
+    <summary>Copiar en el iPhone y pegar en el PC</summary>
+    <ol>
+      <li>Toca este botón:<br><button class="claro copiar" style="margin-top:8px">Copiar dirección</button><span class="direccion"></span></li>
       <li>Abre la app <b>Atajos</b> y toca <b>+</b>.</li>
       <li>Agrega la acción <b>Obtener contenido de URL</b> y pega la dirección en <b>URL</b>.</li>
       <li>Toca la flecha de esa acción. En <b>Método</b> elige <b>POST</b>.</li>
@@ -183,10 +198,11 @@
     t.remove();
     return ok;
   }
-  $('copiar').onclick = () => {
-    const dir = `${location.origin}/enviar/${clave}`, ok = copiar(dir);
-    $('copiar').textContent = ok ? 'Copiada' : 'Mantén presionada la dirección para copiarla';
-    $('direccion').textContent = ok ? '' : dir;
+  let raiz = location.origin;  // Para los atajos: con el nombre del PC, si sirve en esta red.
+  for (const b of document.querySelectorAll('.copiar')) b.onclick = () => {
+    const dir = `${raiz}/enviar/${clave}`, ok = copiar(dir);
+    b.textContent = ok ? 'Copiada' : 'Mantén presionada la dirección para copiarla';
+    b.nextElementSibling.textContent = ok ? '' : dir;
   };
 
   const peso = b => b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + ' KB' : (b / 1e6).toFixed(b < 1e7 ? 1 : 0).replace('.', ',') + ' MB';
@@ -355,8 +371,12 @@
     } finally { buscando = false; ultimaBusqueda = Date.now(); }
   }
   // La carta abre con el número. Si el nombre del PC sirve en esta red, se usa el nombre, que no cambia.
-  if (clave && !navigator.standalone && /^[\d.]+$/.test(location.hostname) && location.hostname !== '127.0.0.1')
-    probar('{{NOMBRE}}', 5000).then(si => { if (si && !ocupado && !$('texto').value) irAlPC('{{NOMBRE}}'); });
+  if (clave && /^[\d.]+$/.test(location.hostname) && location.hostname !== '127.0.0.1')
+    probar('{{NOMBRE}}', 5000).then(si => {
+      if (!si) return;
+      raiz = 'http://{{NOMBRE}}:' + puerto;
+      if (!navigator.standalone && !ocupado && !$('texto').value) irAlPC('{{NOMBRE}}');
+    });
   mirar(); setInterval(mirar, 4000);
   for (const e of ['pageshow', 'focus', 'online']) addEventListener(e, () => mirar(true));
   document.addEventListener('visibilitychange', () => mirar(true));

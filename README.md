@@ -57,7 +57,7 @@ Si al abrirlo dice que no se puede conectar, el programa está apagado: dale dob
 2. Apunta la cámara al código y toca el enlace.
 3. En Safari toca **Compartir** y luego **Agregar a inicio**.
 
-Para copiar en el iPhone y pegar en el PC sin abrir la página, sigue los pasos de **Crear el atajo**, dentro de esa misma página.
+Para mandar audios, fotos y archivos con el botón **Compartir** de otras apps, abre esa misma página y sigue los pasos de **Enviar desde el botón Compartir**. Para copiar en el iPhone y pegar en el PC sin abrir la página, sigue los de **Copiar en el iPhone y pegar en el PC**.
 
 ## Si algo falla
 

@@ -44,6 +44,8 @@ EXTENSIONES = {
     "image/jpeg": ".jpg", "image/png": ".png", "image/heic": ".heic", "image/heif": ".heic",
     "image/gif": ".gif", "image/webp": ".webp", "video/quicktime": ".mov", "video/mp4": ".mp4",
     "application/pdf": ".pdf", "audio/mpeg": ".mp3", "audio/x-m4a": ".m4a", "audio/mp4": ".m4a",
+    "audio/aac": ".aac", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/vnd.wave": ".wav", "audio/ogg": ".ogg",
+    "audio/opus": ".opus", "audio/x-caf": ".caf", "audio/amr": ".amr", "audio/x-aiff": ".aiff", "audio/aiff": ".aiff",
     "application/zip": ".zip", "text/csv": ".csv", "text/vcard": ".vcf",
 }
 
@@ -253,7 +255,18 @@ def extension_por_contenido(inicio, tipo):
         marca = inicio[8:12]
         if marca in (b"heic", b"heix", b"mif1", b"hevc", b"msf1"):
             return ".heic"
-        return ".mov" if marca == b"qt  " else ".m4a" if marca == b"M4A " else ".mp4"
+        return ".mov" if marca == b"qt  " else ".m4a" if marca == b"M4A " or tipo.startswith("audio/") else ".mp4"
+    # Audios: las notas de voz de WhatsApp vienen en Ogg.
+    if inicio[:4] == b"OggS":
+        return ".ogg"
+    if inicio[:3] == b"ID3" or inicio[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+        return ".mp3"
+    if inicio[:4] == b"RIFF" and inicio[8:12] == b"WAVE":
+        return ".wav"
+    if inicio[:4] == b"caff":
+        return ".caf"
+    if inicio[:5] == b"#!AMR":
+        return ".amr"
     return EXTENSIONES.get(tipo, ".bin")
 
 
@@ -269,9 +282,10 @@ lotes = {}  # lote de la página -> rutas, para copiar juntas varias fotos
 # con código (html, svg) nunca corre junto a la clave.
 VISIBLES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif",
             ".webp": "image/webp", ".heic": "image/heic", ".mov": "video/quicktime", ".mp4": "video/mp4",
-            ".m4v": "video/mp4", ".mp3": "audio/mpeg", ".m4a": "audio/mp4"}
+            ".m4v": "video/mp4", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
+            ".ogg": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".aac": "audio/aac"}
 # Lo que se puede abrir con un clic en el PC. Los programas y scripts solo se muestran en su carpeta.
-ABRIBLES = {*VISIBLES, ".heif", ".bmp", ".pdf", ".txt", ".csv", ".docx", ".xlsx", ".pptx", ".pages", ".wav", ".aac"}
+ABRIBLES = {*VISIBLES, ".heif", ".bmp", ".pdf", ".txt", ".csv", ".docx", ".xlsx", ".pptx", ".pages", ".caf", ".amr", ".aiff"}
 # El historial: id -> {"texto"} o {"ruta", "nombre", "peso", "clase"}. Con de="iphone", llegó del iPhone y el
 # archivo es el de Descargas: borrarlo del historial no lo borra de ahí.
 salida = {}
